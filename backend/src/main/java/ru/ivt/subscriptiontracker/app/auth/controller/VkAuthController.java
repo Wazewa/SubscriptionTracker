@@ -39,13 +39,26 @@ public class VkAuthController {
             @ApiResponse(responseCode = "200", description = "Пользователь успешно аутентифицирован",
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = AuthResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Невалидные данные",
+            @ApiResponse(responseCode = "400",
+                    description = "Невалидные данные: нет code, codeVerifier, deviceId, state и нет error",
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "401", description = "VK ID отклонил код авторизации",
+            @ApiResponse(responseCode = "401",
+                    description = "VK ID отклонил код авторизации или пользователь отказал в доступе (error=access_denied)",
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "409", description = "Email из VK ID уже занят другим пользователем")
+            @ApiResponse(responseCode = "409",
+                    description = "Email из VK ID уже занят другим пользователем",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "502",
+                    description = "VK ID недоступен или вернул некорректный ответ",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "503",
+                    description = "Вход через VK не настроен на сервере",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ApiError.class)))
     })
     @SecurityRequirements
     @PostMapping("/vk")

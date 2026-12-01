@@ -15,6 +15,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import ru.ivt.subscriptiontracker.app.auth.dto.VkAuthRequest;
 import ru.ivt.subscriptiontracker.app.auth.exception.InvalidCredentialsException;
+import ru.ivt.subscriptiontracker.app.auth.exception.VkNotConfiguredException;
+import ru.ivt.subscriptiontracker.app.auth.exception.VkUnavailableException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -34,7 +36,8 @@ public class VkOAuthClient {
             @Value("${vk.client-id:}") String clientId,
             @Value("${vk.redirect-uri:}") String redirectUri,
             @Value("${vk.token-url:https://id.vk.ru/oauth2/auth}") String tokenUrl,
-            @Value("${vk.user-info-url:https://id.vk.ru/oauth2/user_info}") String userInfoUrl
+            @Value("${vk.user-info-url:https://id.vk.ru/oauth2/user_info}") String userInfoUrl,
+            @Value("${vk.read-timeout-ms:10000}") long readTimeoutMs
     ) {
         this.clientId = clientId;
         this.redirectUri = redirectUri;
@@ -44,22 +47,25 @@ public class VkOAuthClient {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
         );
-        factory.setReadTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
         this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
     public VkProfile fetchProfile(VkAuthRequest request) {
         if (clientId.isBlank() || redirectUri.isBlank()) {
-            throw new IllegalStateException("VK ID is not configured: set VK_CLIENT_ID and VK_REDIRECT_URI");
+            throw new VkNotConfiguredException("VK login is not configured");
         }
-
         TokenResponse token = exchangeCode(request);
-        if (token == null || token.accessToken() == null || token.userId() == null) {
-            log.warn("VK ID code exchange returned an empty or incomplete response (response present: {})",
-                    token != null);
+        if (token == null || token.error() != null) {
+            log.warn("VK ID code exchange rejected: error={}, description={}",
+                    token == null ? null : token.error(),
+                    token == null ? null : token.errorDescription());
             throw new InvalidCredentialsException("VK authorization failed");
         }
-
+        if (token.accessToken() == null || token.userId() == null) {
+            log.warn("VK ID code exchange returned incomplete response");
+            throw new VkUnavailableException("VK ID returned an invalid response");
+        }
         return new VkProfile(token.userId(), fetchEmail(token.accessToken()));
     }
 
@@ -80,13 +86,17 @@ public class VkOAuthClient {
                     .body(form)
                     .retrieve()
                     .body(TokenResponse.class);
-        } catch (RestClientResponseException e) {
-            log.warn("VK ID code exchange failed: status={}, body={}",
-                    e.getStatusCode().value(), e.getResponseBodyAsString());
+        }
+        catch (RestClientResponseException e) {
+            int status = e.getStatusCode().value();
+            log.warn("VK ID code exchange failed: status={}", status);
+            if (e.getStatusCode().is5xxServerError() || status == 429) {
+                throw new VkUnavailableException("VK ID is temporarily unavailable");
+            }
             throw new InvalidCredentialsException("VK authorization failed");
         } catch (RestClientException e) {
             log.warn("VK ID code exchange failed: {}", e.getMessage());
-            throw new InvalidCredentialsException("VK authorization failed");
+            throw new VkUnavailableException("VK ID is unavailable");
         }
     }
 
@@ -123,7 +133,9 @@ public class VkOAuthClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record TokenResponse(
             @JsonProperty("access_token") String accessToken,
-            @JsonProperty("user_id") String userId
+            @JsonProperty("user_id") String userId,
+            @JsonProperty("error") String error,
+            @JsonProperty("error_description") String errorDescription
     ) {
     }
 

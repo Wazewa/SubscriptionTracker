@@ -1,5 +1,6 @@
 package ru.ivt.subscriptiontracker.app.auth;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +44,8 @@ class VkAuthIntegrationTest {
         registry.add("vk.redirect-uri", () -> "http://localhost");
         registry.add("vk.token-url", () -> VK.baseUrl() + "/oauth2/auth");
         registry.add("vk.user-info-url", () -> VK.baseUrl() + "/oauth2/user_info");
+        registry.add("vk.read-timeout-ms", () -> "500");
+        registry.add("rate-limit.auth-per-minute", () -> "1000");
         registry.add("jwt.access-ttl-seconds", () -> "3600");
         registry.add("jwt.secret", () -> "test-secret-at-least-512-bits-long-for-hs512-signing-key-abcdefghijklmnop");
     }
@@ -51,6 +55,9 @@ class VkAuthIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    JwtService jwtService;
 
     @BeforeEach
     void reset() {
@@ -62,9 +69,6 @@ class VkAuthIntegrationTest {
     static void stopVk() {
         VK.stop();
     }
-
-    @Autowired
-    JwtService jwtService;
 
     private String tokenFrom(HttpResponse<String> response) {
         java.util.regex.Matcher m = java.util.regex.Pattern
@@ -108,7 +112,7 @@ class VkAuthIntegrationTest {
         assertEquals(1, count("users"));
         assertEquals(1, count("user_identities"));
     }
-    
+
     @Test
     void missingVkEmailUsesSyntheticEmail() throws Exception {
         VK.userId = "42";
@@ -172,10 +176,85 @@ class VkAuthIntegrationTest {
         assertTrue(form.contains("redirect_uri=http%3A%2F%2Flocalhost"));
     }
 
+    @Test
+    void userDeniedAccessReturns401AndDoesNotCallVk() throws Exception {
+        HttpResponse<String> response = post("""
+                {"error":"access_denied","errorDescription":"User denied your request","state":"state"}""");
+
+        assertEquals(401, response.statusCode());
+        assertEquals("", VK.lastTokenForm);
+        assertEquals(0, count("users"));
+        assertEquals(0, count("user_identities"));
+    }
+
+    @Test
+    void missingFieldsWithoutErrorReturns400() throws Exception {
+        HttpResponse<String> response = post("""
+                {"code":"some-code"}""");
+
+        assertEquals(400, response.statusCode());
+        assertEquals("", VK.lastTokenForm);
+    }
+
+    @Test
+    void vkServerErrorReturns502() throws Exception {
+        VK.exchangeStatus = 500;
+        VK.exchangeBody = "{\"error\":\"server_error\"}";
+
+        assertEquals(502, login().statusCode());
+        assertEquals(0, count("users"));
+    }
+
+    @Test
+    void vkRateLimitReturns502() throws Exception {
+        VK.exchangeStatus = 429;
+        VK.exchangeBody = "{\"error\":\"too_many_requests\"}";
+
+        assertEquals(502, login().statusCode());
+        assertEquals(0, count("users"));
+    }
+
+    @Test
+    void vkReturns200WithErrorBodyReturns401() throws Exception {
+        VK.exchangeStatus = 200;
+        VK.exchangeBody = "{\"error\":\"invalid_grant\",\"error_description\":\"Code expired\"}";
+
+        assertEquals(401, login().statusCode());
+        assertEquals(0, count("users"));
+    }
+
+    @Test
+    void vkReturns200WithoutUserIdReturns502() throws Exception {
+        VK.exchangeStatus = 200;
+        VK.exchangeBody = "{\"access_token\":\"at\"}";
+
+        assertEquals(502, login().statusCode());
+        assertEquals(0, count("users"));
+    }
+
+    @Test
+    void userInfoFailureStillLogsInWithSyntheticEmail() throws Exception {
+        VK.userId = "42";
+        VK.userInfoStatus = 500;
+
+        assertEquals(200, login().statusCode());
+        assertEquals("vk_42@vk.local", jdbc.queryForObject("select email from users", String.class));
+    }
+
+    @Test
+    void vkTimeoutReturns502() throws Exception {
+        VK.delayMs = 1500;
+
+        assertEquals(502, login().statusCode());
+        assertEquals(0, count("users"));
+    }
 
     private HttpResponse<String> login() throws Exception {
-        String json = """
-                {"code":"some-code","codeVerifier":"verifier","deviceId":"device","state":"state"}""";
+        return post("""
+                {"code":"some-code","codeVerifier":"verifier","deviceId":"device","state":"state"}""");
+    }
+
+    private HttpResponse<String> post(String json) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/vk"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
@@ -199,6 +278,10 @@ class VkAuthIntegrationTest {
         volatile String email = "user@vk.com";
         volatile boolean rejectExchange;
         volatile String lastTokenForm = "";
+        volatile int exchangeStatus = 0;
+        volatile String exchangeBody = null;
+        volatile int userInfoStatus = 200;
+        volatile long delayMs = 0;
 
         private FakeVk(HttpServer server) {
             this.server = server;
@@ -207,18 +290,36 @@ class VkAuthIntegrationTest {
         static FakeVk start() {
             try {
                 HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+                server.setExecutor(Executors.newCachedThreadPool());
                 FakeVk vk = new FakeVk(server);
+
                 server.createContext("/oauth2/auth", exchange -> {
                     vk.lastTokenForm = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    if (vk.delayMs > 0) {
+                        try {
+                            Thread.sleep(vk.delayMs);
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                    if (vk.exchangeBody != null) {
+                        respond(exchange, vk.exchangeStatus == 0 ? 200 : vk.exchangeStatus, vk.exchangeBody);
+                        return;
+                    }
                     String body = vk.rejectExchange
                             ? "{\"error\":\"invalid_grant\"}"
                             : "{\"access_token\":\"at\",\"refresh_token\":\"rt\",\"user_id\":" + vk.userId + "}";
                     respond(exchange, vk.rejectExchange ? 400 : 200, body);
                 });
+
                 server.createContext("/oauth2/user_info", exchange -> {
+                    if (vk.userInfoStatus != 200) {
+                        respond(exchange, vk.userInfoStatus, "{\"error\":\"server_error\"}");
+                        return;
+                    }
                     String user = vk.email == null ? "{}" : "{\"email\":\"" + vk.email + "\"}";
                     respond(exchange, 200, "{\"user\":" + user + "}");
                 });
+
                 server.start();
                 return vk;
             } catch (IOException e) {
@@ -226,8 +327,7 @@ class VkAuthIntegrationTest {
             }
         }
 
-        private static void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body)
-                throws IOException {
+        private static void respond(HttpExchange exchange, int status, String body) throws IOException {
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, bytes.length);
@@ -244,6 +344,10 @@ class VkAuthIntegrationTest {
             email = "user@vk.com";
             rejectExchange = false;
             lastTokenForm = "";
+            exchangeStatus = 0;
+            exchangeBody = null;
+            userInfoStatus = 200;
+            delayMs = 0;
         }
 
         void stop() {

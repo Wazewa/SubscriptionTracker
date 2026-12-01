@@ -20,6 +20,9 @@ import ru.ivt.subscriptiontracker.app.subscription.exception.SubscriptionNotFoun
 import ru.ivt.subscriptiontracker.app.user.exception.UserAlreadyExistsException;
 import ru.ivt.subscriptiontracker.app.user.exception.UserNotFoundException;
 import ru.ivt.subscriptiontracker.app.category.exception.CategoryNotFoundException;
+import ru.ivt.subscriptiontracker.app.auth.exception.VkAccessDeniedException;
+import ru.ivt.subscriptiontracker.app.auth.exception.VkNotConfiguredException;
+import ru.ivt.subscriptiontracker.app.auth.exception.VkUnavailableException;
 
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -160,6 +163,24 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "Некорректный формат месяца. Используйте YYYY-MM, например 2026-11"
         );
+    }
+
+    @ExceptionHandler(VkAccessDeniedException.class)
+    public ResponseEntity<ApiError> handleVkAccessDenied(VkAccessDeniedException exception) {
+        log.info("VK access denied: {}", exception.getMessage());
+        return buildError(HttpStatus.UNAUTHORIZED, exception.getMessage());
+    }
+
+    @ExceptionHandler(VkUnavailableException.class)
+    public ResponseEntity<ApiError> handleVkUnavailable(VkUnavailableException exception) {
+        log.warn("VK unavailable: {}", exception.getMessage());
+        return buildError(HttpStatus.BAD_GATEWAY, exception.getMessage());
+    }
+
+    @ExceptionHandler(VkNotConfiguredException.class)
+    public ResponseEntity<ApiError> handleVkNotConfigured(VkNotConfiguredException exception) {
+        log.error("VK login is not configured: {}", exception.getMessage());
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

@@ -93,6 +93,27 @@ class DashboardIntegrationTest extends BaseApiTest {
     }
 
     @Test
+    @DisplayName("При создании подписки API отклоняет иностранную валюту")
+    void rejectsForeignCurrency() {
+        given()
+                .header("Authorization", "Bearer " + createAuthorizedUser())
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "name", "Netflix",
+                        "amount", 599,
+                        "currency", "USD",
+                        "nextPaymentDate", LocalDate.now().plusDays(1).toString(),
+                        "period", "MONTHLY",
+                        "categoryId", categoryRepository.findAll().getFirst().getId()
+                ))
+                .when()
+                .post("/api/subscriptions")
+                .then()
+                .statusCode(400)
+                .body("message", equalTo("Invalid request body"));
+    }
+
+    @Test
     @DisplayName("Запрос без токена отклоняется")
     void rejectsRequestWithoutToken() {
         given()

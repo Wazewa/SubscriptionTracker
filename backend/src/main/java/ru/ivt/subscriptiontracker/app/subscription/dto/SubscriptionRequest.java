@@ -18,12 +18,12 @@ public record SubscriptionRequest(
         @Size(max = 100, message = "Name must be at most 100 characters")
         String name,
 
-        @Schema(description = "Стоимость подписки (должна быть больше 0)", example = "15.99", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Стоимость подписки в рублях (должна быть больше 0)", example = "15.99", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Amount is required")
         @Positive(message = "Amount must be positive")
         BigDecimal amount,
 
-        @Schema(description = "Валюта подписки", example = "USD", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Валюта подписки (только RUB)", example = "RUB", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Currency is required")
         Currency currency,
 

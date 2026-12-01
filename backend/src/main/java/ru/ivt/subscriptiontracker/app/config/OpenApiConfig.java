@@ -17,7 +17,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Subscription Tracker API")
                         .version("1.0.0")
-                        .description("API for subscription tracking"))
+                        .description("API для учёта подписок. Все денежные суммы указаны в рублях (RUB)."))
                 .components(new Components()
                         .addSecuritySchemes(
                                 "bearerAuth",

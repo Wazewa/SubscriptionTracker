@@ -23,7 +23,6 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,32 +46,24 @@ public class DashboardService {
         YearMonth month = resolveMonth(requestedMonth);
         List<SubscriptionEntity> subscriptions = getActiveSubscriptions();
 
-        Map<Currency, BigDecimal> monthlyTotals = new EnumMap<>(Currency.class);
-        Map<Currency, BigDecimal> actualTotals = new EnumMap<>(Currency.class);
+        BigDecimal monthlyTotal = BigDecimal.ZERO;
+        BigDecimal actualTotal = BigDecimal.ZERO;
 
         for (SubscriptionEntity subscription : subscriptions) {
-            Currency currency = subscription.getCurrency();
-
-            BigDecimal monthlyAmount = calculateMonthlyEquivalent(subscription);
-            monthlyTotals.merge(currency, monthlyAmount, BigDecimal::add);
+            monthlyTotal = monthlyTotal.add(calculateMonthlyEquivalent(subscription));
 
             int chargesCount = countChargesInMonth(subscription, month);
-            BigDecimal actualAmount = subscription.getAmount()
-                    .multiply(BigDecimal.valueOf(chargesCount));
-
-            actualTotals.merge(currency, actualAmount, BigDecimal::add);
+            actualTotal = actualTotal.add(subscription.getAmount()
+                    .multiply(BigDecimal.valueOf(chargesCount)));
         }
 
-        List<DashboardSummaryResponse.CurrencySummary> currencies =
-                monthlyTotals.keySet().stream()
-                        .sorted(Comparator.comparing(Enum::name))
-                        .map(currency -> new DashboardSummaryResponse.CurrencySummary(
-                                currency,
-                                monthlyTotals.get(currency).setScale(0, RoundingMode.HALF_UP),
-                                actualTotals.getOrDefault(currency, BigDecimal.ZERO)
-                                        .setScale(2, RoundingMode.HALF_UP)
-                        ))
-                        .toList();
+        List<DashboardSummaryResponse.CurrencySummary> currencies = subscriptions.isEmpty()
+                ? List.of()
+                : List.of(new DashboardSummaryResponse.CurrencySummary(
+                        Currency.RUB,
+                        monthlyTotal.setScale(0, RoundingMode.HALF_UP),
+                        actualTotal.setScale(2, RoundingMode.HALF_UP)
+                ));
 
         log.info("Dashboard summary requested for user={}, month={}",
                 currentUserService.getEmail(), month);
@@ -99,7 +90,7 @@ public class DashboardService {
 
         List<SubscriptionEntity> subscriptions = getActiveSubscriptions();
 
-        Map<Currency, Map<Long, CategoryAccumulator>> grouped = new EnumMap<>(Currency.class);
+        Map<Long, CategoryAccumulator> categories = new LinkedHashMap<>();
 
         for (SubscriptionEntity subscription : subscriptions) {
             int chargesCount = countChargesInMonth(subscription, month);
@@ -111,12 +102,8 @@ public class DashboardService {
             BigDecimal amount = subscription.getAmount()
                     .multiply(BigDecimal.valueOf(chargesCount));
 
-            Currency currency = subscription.getCurrency();
             Long categoryId = subscription.getCategory().getId();
             String categoryName = subscription.getCategory().getName();
-
-            Map<Long, CategoryAccumulator> categories =
-                    grouped.computeIfAbsent(currency, key -> new LinkedHashMap<>());
 
             CategoryAccumulator accumulator = categories.computeIfAbsent(
                     categoryId,
@@ -126,15 +113,9 @@ public class DashboardService {
             accumulator.amount = accumulator.amount.add(amount);
         }
 
-        List<DashboardCategoryResponse.CurrencyCategoryBreakdown> result =
-                grouped.entrySet().stream()
-                        .sorted(Map.Entry.comparingByKey())
-                        .map(entry -> buildCategoryBreakdown(
-                                entry.getKey(),
-                                entry.getValue(),
-                                effectiveThreshold
-                        ))
-                        .toList();
+        List<DashboardCategoryResponse.CurrencyCategoryBreakdown> result = categories.isEmpty()
+                ? List.of()
+                : List.of(buildCategoryBreakdown(categories, effectiveThreshold));
 
         log.info("Dashboard category expenses requested for user={}, month={}",
                 currentUserService.getEmail(), month);
@@ -158,30 +139,21 @@ public class DashboardService {
                 ))
                 .toList();
 
-        Map<Currency, BigDecimal> totals = new EnumMap<>(Currency.class);
-
-        for (SubscriptionEntity subscription : upcoming) {
-            totals.merge(
-                    subscription.getCurrency(),
-                    subscription.getAmount(),
-                    BigDecimal::add
-            );
-        }
-
         List<DashboardUpcomingResponse.UpcomingPayment> payments =
                 (limit == null ? upcoming : upcoming.stream().limit(limit).toList())
                         .stream()
                         .map(dashboardMapper::toUpcomingPayment)
                         .toList();
 
-        List<DashboardUpcomingResponse.CurrencyTotal> currencyTotals =
-                totals.entrySet().stream()
-                        .sorted(Map.Entry.comparingByKey())
-                        .map(entry -> new DashboardUpcomingResponse.CurrencyTotal(
-                                entry.getKey(),
-                                entry.getValue().setScale(2, RoundingMode.HALF_UP)
-                        ))
-                        .toList();
+        BigDecimal total = upcoming.stream()
+                .map(SubscriptionEntity::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<DashboardUpcomingResponse.CurrencyTotal> currencyTotals = upcoming.isEmpty()
+                ? List.of()
+                : List.of(new DashboardUpcomingResponse.CurrencyTotal(
+                        Currency.RUB,
+                        total.setScale(2, RoundingMode.HALF_UP)
+                ));
 
         log.info("Upcoming payments requested for user={}, count={}",
                 currentUserService.getEmail(), upcoming.size());
@@ -323,7 +295,6 @@ public class DashboardService {
     }
 
     private DashboardCategoryResponse.CurrencyCategoryBreakdown buildCategoryBreakdown(
-            Currency currency,
             Map<Long, CategoryAccumulator> categories,
             BigDecimal threshold
     ) {
@@ -362,7 +333,7 @@ public class DashboardService {
         }
 
         return new DashboardCategoryResponse.CurrencyCategoryBreakdown(
-                currency,
+                Currency.RUB,
                 total.setScale(2, RoundingMode.HALF_UP),
                 result
         );

@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 @Setter
 @Entity
 @Table(name = "subscriptions")
+@SQLRestriction("currency = 'RUB'")
 public class SubscriptionEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -88,7 +88,7 @@ class SubscriptionServiceTest {
         validRequest = new SubscriptionRequest(
                 "Netflix",
                 new BigDecimal("15.00"),
-                Currency.USD,
+                Currency.RUB,
                 FIXED_DATE,
                 PeriodType.MONTHLY,
                 null,
@@ -98,7 +98,7 @@ class SubscriptionServiceTest {
 
     private SubscriptionResponse response(Long id) {
         return new SubscriptionResponse(
-                id, "Netflix", new BigDecimal("15.00"), Currency.USD,
+                id, "Netflix", new BigDecimal("15.00"), Currency.RUB,
                 FIXED_DATE, "MONTHLY", null,
                 SubscriptionStatus.ACTIVE, FIXED_TS, FIXED_TS, 1L
         );

@@ -11,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
@@ -50,6 +51,7 @@ class SubscriptionServiceTest {
     @Mock private CurrentUserService currentUserService;
     @Mock private SubscriptionMapper subscriptionMapper;
     @Mock private CategoryRepository categoryRepository;
+    @Mock private NotificationService notificationService;
 
     @InjectMocks private SubscriptionService subscriptionService;
 

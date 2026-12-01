@@ -14,9 +14,14 @@ import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.user.entity.User;
 import ru.ivt.subscriptiontracker.app.user.repository.UserRepository;
 import ru.ivt.subscriptiontracker.app.notification.entity.NotificationType;
+import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
+import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionStatus;
+import ru.ivt.subscriptiontracker.app.subscription.repository.SubscriptionRepository;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -31,15 +36,37 @@ public class NotificationService {
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
     private final TelegramClient telegramClient;
+    private final SubscriptionRepository subscriptionRepository;
 
     @Transactional(readOnly = true)
     public List<NotificationResponse> myNotifications() {
         User user = getCurrentUser();
         return notificationRepository
-                .findAllByUserIdOrderByCreatedAtDesc(user.getUserId())
+                .findAllByUserIdAndArchivedFalseOrderByCreatedAtDesc(user.getUserId())
                 .stream()
                 .map(NotificationResponse::from)
                 .toList();
+    }
+
+    @Transactional
+    public void deleteNotification(Long id) {
+        if (notificationRepository.archiveById(id, getCurrentUser().getUserId()) == 0) {
+            throw new NotificationNotFoundException("Notification not found");
+        }
+    }
+
+    public boolean hasUpcomingReminder(SubscriptionEntity subscription) {
+        return notificationRepository.existsBySubscriptionIdAndTypeAndMessageEndingWithAndArchivedFalse(
+                subscription.getId(), NotificationType.PAYMENT_REMINDER, "(" + subscription.getNextPaymentDate() + ")");
+    }
+
+    @Transactional
+    public void recordPaymentSuccess(User user, SubscriptionEntity subscription) {
+        notificationRepository.archivePaymentAlerts(subscription.getId(), user.getUserId(),
+                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM));
+        createNotification(user, subscription.getId(), "Оплата подтверждена: «%s» на %s %s".formatted(
+                subscription.getName(), subscription.getAmount().toPlainString(), subscription.getCurrency()),
+                NotificationType.PAYMENT_SUCCESS, STATUS_SENT);
     }
 
     @Transactional
@@ -65,14 +92,36 @@ public class NotificationService {
     }
 
     @Transactional
-    public NotificationEntity createPendingNotification(User user, Long subscriptionId, String message) {
+    public Optional<NotificationEntity> createPaymentAlert(Long subscriptionId, User user, LocalDate today, LocalDate until) {
+        return subscriptionRepository.findByIdAndUser(subscriptionId, user).flatMap(subscription -> {
+            LocalDate due = subscription.getNextPaymentDate();
+            boolean active = SubscriptionStatus.ACTIVE.name().equals(subscription.getStatus());
+            boolean problem = SubscriptionStatus.UNPAID.name().equals(subscription.getStatus())
+                    || (active && due.isBefore(today));
+            if (!problem && (!active || due.isAfter(until))) {
+                return Optional.empty();
+            }
+            NotificationType type = problem ? NotificationType.PAYMENT_PROBLEM : NotificationType.PAYMENT_REMINDER;
+            String title = problem ? "Проблема с оплатой" : "Скоро списание";
+            String message = "%s: «%s» на %s %s (%s)".formatted(title, subscription.getName(),
+                    subscription.getAmount().toPlainString(), subscription.getCurrency(), due);
+            if (notificationRepository.existsBySubscriptionIdAndTypeAndMessageEndingWith(
+                    subscriptionId, type, "(" + due + ")")) {
+                return Optional.empty();
+            }
+            return Optional.of(createNotification(user, subscriptionId, message, type, STATUS_PENDING));
+        });
+    }
+
+    private NotificationEntity createNotification(
+            User user, Long subscriptionId, String message, NotificationType type, String status) {
         NotificationEntity n = new NotificationEntity();
         n.setUserId(user.getUserId());
         n.setSubscriptionId(subscriptionId);
         n.setMessage(message);
-        n.setType(NotificationType.PAYMENT_REMINDER);
+        n.setType(type);
         n.setScheduledAt(OffsetDateTime.now());
-        n.setStatus(STATUS_PENDING);
+        n.setStatus(status);
         n.setSentToTelegram(false);
         return notificationRepository.save(n);
     }

@@ -8,6 +8,7 @@ import ru.ivt.subscriptiontracker.app.category.entity.CategoryEntity;
 import ru.ivt.subscriptiontracker.app.category.repository.CategoryRepository;
 import ru.ivt.subscriptiontracker.app.login.BaseApiTest;
 import ru.ivt.subscriptiontracker.app.notification.repository.NotificationRepository;
+import ru.ivt.subscriptiontracker.app.notification.entity.NotificationType;
 import ru.ivt.subscriptiontracker.app.subscription.entity.Currency;
 import ru.ivt.subscriptiontracker.app.subscription.entity.PeriodType;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
@@ -69,19 +70,20 @@ class NotificationSchedulerIntegrationTest extends BaseApiTest {
         var notifications = notificationRepository.findAll();
         assertEquals(1, notifications.size());
         assertEquals("FAILED", notifications.get(0).getStatus());
+        assertEquals(NotificationType.PAYMENT_REMINDER, notifications.get(0).getType());
         assertNotNull(notifications.get(0).getErrorMessage());
     }
 
     @Test
-    @DisplayName("Не создает дубликат уведомления в тот же день")
-    void skipsDuplicateNotification() {
+    @DisplayName("Создаёт одно уведомление о проблеме для просроченного платежа")
+    void createsOneProblemNotificationForOverduePayment() {
         SubscriptionEntity sub = new SubscriptionEntity();
         sub.setUser(testUser);
         sub.setCategory(testCategory);
         sub.setName("Netflix");
         sub.setAmount(BigDecimal.TEN);
         sub.setCurrency(Currency.RUB);
-        sub.setNextPaymentDate(LocalDate.now().plusDays(1));
+        sub.setNextPaymentDate(LocalDate.now().minusDays(1));
         sub.setPeriod(PeriodType.MONTHLY);
         sub.setStatus("ACTIVE");
         subscriptionRepository.save(sub);
@@ -90,5 +92,6 @@ class NotificationSchedulerIntegrationTest extends BaseApiTest {
         scheduler.createUpcomingNotifications();
 
         assertEquals(1, notificationRepository.count());
+        assertEquals(NotificationType.PAYMENT_PROBLEM, notificationRepository.findAll().getFirst().getType());
     }
 }

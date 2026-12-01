@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
+import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
@@ -30,6 +31,7 @@ public class SubscriptionService {
     private final CurrentUserService currentUserService;
     private final SubscriptionMapper subscriptionMapper;
     private final CategoryRepository categoryRepository;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public List<SubscriptionResponse> findMySubscriptions() {
@@ -92,9 +94,9 @@ public class SubscriptionService {
 
         LocalDate today = LocalDate.now();
         String status = subscription.getStatus();
-        boolean activeAndDue = SubscriptionStatus.ACTIVE.name().equals(status)
-                && !subscription.getNextPaymentDate().isAfter(today);
-        if (!SubscriptionStatus.UNPAID.name().equals(status) && !activeAndDue) {
+        boolean activeAndConfirmable = SubscriptionStatus.ACTIVE.name().equals(status)
+                && (!subscription.getNextPaymentDate().isAfter(today) || notificationService.hasUpcomingReminder(subscription));
+        if (!SubscriptionStatus.UNPAID.name().equals(status) && !activeAndConfirmable) {
             throw new IllegalArgumentException("Subscription has no payment to confirm");
         }
 
@@ -114,8 +116,18 @@ public class SubscriptionService {
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
 
         SubscriptionEntity saved = subscriptionRepository.saveAndFlush(subscription);
+        notificationService.recordPaymentSuccess(user, saved);
         log.info("Confirmed payment for subscription id={} for user id={}", id, user.getUserId());
         return subscriptionMapper.toResponse(saved);
+    }
+
+    @Transactional
+    public SubscriptionResponse updateStatus(Long id, SubscriptionStatus status) {
+        User user = userService.findByEmail(currentUserService.getEmail());
+        SubscriptionEntity subscription = subscriptionRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new SubscriptionNotFoundException("Subscription not found"));
+        subscription.setStatus(status.name());
+        return subscriptionMapper.toResponse(subscription);
     }
 
     @Transactional

@@ -37,6 +37,9 @@ public class NotificationEntity {
     @Column(name = "is_read", nullable = false)
     private boolean read;
 
+    @Column(nullable = false)
+    private boolean archived;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "type", nullable = false)

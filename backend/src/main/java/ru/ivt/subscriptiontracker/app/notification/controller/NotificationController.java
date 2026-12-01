@@ -27,7 +27,7 @@ public class NotificationController {
 
     private final NotificationService notificationService;
 
-    @Operation(summary = "Получить свои уведомления")
+    @Operation(summary = "Получить активные уведомления", description = "Архивные и удалённые события исключены из списка.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Список уведомлений"),
             @ApiResponse(responseCode = "401", description = "Требуется авторизация")
@@ -35,6 +35,18 @@ public class NotificationController {
     @GetMapping
     public ResponseEntity<List<NotificationResponse>> myNotifications() {
         return ResponseEntity.ok(notificationService.myNotifications());
+    }
+
+    @Operation(summary = "Удалить уведомление из активной ленты")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Уведомление удалено"),
+            @ApiResponse(responseCode = "401", description = "Требуется авторизация"),
+            @ApiResponse(responseCode = "404", description = "Активное уведомление не найдено у текущего пользователя")
+    })
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteNotification(@PathVariable Long id) {
+        notificationService.deleteNotification(id);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Изменить статус прочтения уведомления")

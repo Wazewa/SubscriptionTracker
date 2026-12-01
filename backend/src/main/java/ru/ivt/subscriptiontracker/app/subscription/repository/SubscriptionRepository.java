@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
 import ru.ivt.subscriptiontracker.app.user.entity.User;
@@ -24,12 +23,8 @@ public interface SubscriptionRepository extends JpaRepository<SubscriptionEntity
     @EntityGraph(attributePaths = {"user"})
     @Query("""
             select s from SubscriptionEntity s
-            where s.status = :status
-              and s.nextPaymentDate between :from and :to
+            where (s.status = 'ACTIVE' and s.nextPaymentDate <= :until) or s.status = 'UNPAID'
             """)
-    List<SubscriptionEntity> findDueBetween(
-            @Param("status") String status,
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to
-    );
+    List<SubscriptionEntity> findPaymentAlertCandidates(LocalDate until);
+
 }

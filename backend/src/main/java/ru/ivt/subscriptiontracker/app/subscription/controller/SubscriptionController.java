@@ -7,12 +7,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
+import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionStatus;
 import ru.ivt.subscriptiontracker.app.subscription.service.SubscriptionService;
 
 import java.util.List;
@@ -67,7 +69,8 @@ public class SubscriptionController {
     }
 
     @Operation(summary = "Подтвердить оплату подписки", description = "Подтверждает оплату неоплаченной подписки "
-            + "или активной подписки с наступившей датой списания. Возвращает активную подписку "
+            + "или активной подписки с наступившей датой списания либо с актуальным напоминанием. "
+            + "Архивирует связанные напоминания и проблемы, создаёт уведомление об успехе. Возвращает активную подписку "
             + "с датой следующего списания через один период от дня подтверждения.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Оплата подтверждена"),
@@ -81,6 +84,21 @@ public class SubscriptionController {
             @PathVariable Long id) {
         return ResponseEntity.ok(subscriptionService.confirmPayment(id));
     }
+
+    @Operation(summary = "Изменить статус подписки", description = "PAUSED соответствует статусу «Неактивна» и исключает подписку из активных данных дашборда.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Статус подписки обновлён"),
+            @ApiResponse(responseCode = "400", description = "Не указан или неверно задан статус"),
+            @ApiResponse(responseCode = "401", description = "Требуется авторизация"),
+            @ApiResponse(responseCode = "404", description = "Подписка не найдена")
+    })
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<SubscriptionResponse> updateStatus(
+            @PathVariable Long id, @Valid @RequestBody StatusRequest request) {
+        return ResponseEntity.ok(subscriptionService.updateStatus(id, request.status()));
+    }
+
+    public record StatusRequest(@NotNull SubscriptionStatus status) {}
 
     @Operation(summary = "Удалить подписку", description = "Удаляет подписку текущего пользователя по её ID")
     @ApiResponses({

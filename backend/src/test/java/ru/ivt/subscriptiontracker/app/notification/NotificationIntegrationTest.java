@@ -133,7 +133,7 @@ class NotificationIntegrationTest extends BaseApiTest {
         subscription.setName("Netflix");
         subscription.setAmount(BigDecimal.TEN);
         subscription.setCurrency(Currency.RUB);
-        subscription.setNextPaymentDate(LocalDate.now().plusMonths(1));
+        subscription.setNextPaymentDate(LocalDate.now().plusDays(2));
         subscription.setPeriod(PeriodType.MONTHLY);
         subscription.setStatus("ACTIVE");
 
@@ -141,10 +141,41 @@ class NotificationIntegrationTest extends BaseApiTest {
         notification.setUserId(user.getUserId());
         notification.setSubscriptionId(subscriptionRepository.save(subscription).getId());
         notification.setType(NotificationType.PAYMENT_REMINDER);
-        notification.setMessage("Скоро списание");
+        notification.setMessage("Скоро списание (" + subscription.getNextPaymentDate() + ")");
         notification.setScheduledAt(OffsetDateTime.now());
         notification.setStatus("PENDING");
         return notificationRepository.save(notification).getId();
+    }
+
+    @Test
+    void confirmsUpcomingPaymentAndReplacesReminderInActiveFeed() {
+        Long reminderId = createNotification();
+        Long subscriptionId = notificationRepository.findById(reminderId).orElseThrow().getSubscriptionId();
+        String authorization = "Bearer " + token;
+
+        given().header("Authorization", authorization)
+                .when().post("/api/subscriptions/{id}/confirm-payment", subscriptionId)
+                .then().statusCode(200);
+
+        given().header("Authorization", authorization)
+                .when().post("/api/subscriptions/{id}/confirm-payment", subscriptionId)
+                .then().statusCode(400);
+
+        int successId = given().header("Authorization", authorization)
+                .when().get("/api/notifications")
+                .then().statusCode(200)
+                .body("$", hasSize(1))
+                .body("[0].type", equalTo("PAYMENT_SUCCESS"))
+                .extract().path("[0].id");
+
+        given().header("Authorization", authorization)
+                .when().delete("/api/notifications/{id}", successId)
+                .then().statusCode(204);
+
+        given().header("Authorization", authorization)
+                .when().get("/api/notifications")
+                .then().statusCode(200)
+                .body("$", hasSize(0));
     }
 
     @Test

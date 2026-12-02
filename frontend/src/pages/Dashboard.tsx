@@ -7,7 +7,7 @@ import DashboardStatsCards from '../components/DashboardStatsCards';
 import DashboardAmountBreakdown from '../components/DashboardAmountBreakdown';
 import UpcomingPayments, { type UpcomingPaymentsState } from '../components/UpcomingPayments';
 import { useDashboard, type DemoScenario } from '../dashboard/useDashboard';
-import { createDashboardApi, dashboardCurrencies, type DashboardCurrency } from '../dashboard/api';
+import { createDashboardApi } from '../dashboard/api';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { HttpError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
@@ -25,23 +25,20 @@ export default function Dashboard() {
   const [modal, setModal] = useState<'payments' | 'categories' | null>(null);
   const [scenario, setScenario] = useState<DemoScenario>('data');
   const [month, setMonth] = useState(localDateKey().slice(0, 7));
-  const [currency, setCurrency] = useState<DashboardCurrency>('RUB');
-  const { state, isDemo, reload } = useDashboard(scenario, month, currency);
+  const { state, isDemo, reload } = useDashboard(scenario, month);
   const loadCategories = useCallback(async (period: string, signal: AbortSignal) => {
-    try { return await createDashboardApi(import.meta.env.VITE_API_BASE_URL || '/api').categories(readSession(TOKEN_KEY) || '', period, currency, signal); }
+    try { return await createDashboardApi(import.meta.env.VITE_API_BASE_URL || '/api').categories(readSession(TOKEN_KEY) || '', period, signal); }
     catch (error) { if (!signal.aborted && error instanceof HttpError && error.status === 401) logout(); throw error; }
-  }, [currency, logout]);
+  }, [logout]);
   const statsState: DashboardStatsState = state.kind === 'ready' ? { kind: 'ready', data: state.stats } : { kind: state.kind };
   const upcomingState: UpcomingPaymentsState = state.kind === 'ready' ? { kind: 'ready', payments: state.data.upcoming } : { kind: state.kind };
   return (
     <div className="max-w-[1200px]">
       <div className="mb-4 flex flex-wrap items-center justify-end gap-3" aria-label="Панель Dashboard">
         {isDemo && <p className="mr-auto text-xs text-[#687468]">Демо · тестовые данные</p>}
-        <span title="Сводка за месяц" className="inline-flex min-h-11 items-center rounded-full border border-[#e1e5dc] bg-white px-5 text-sm text-[#183d20] shadow-sm">месяц</span>
-        {!isDemo && <>
-          <label className="text-sm">Месяц <input type="month" aria-label="Месяц сводки" value={month} onChange={e => { if (/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) { setMonth(e.target.value); setModal(null); } }} className="min-h-11 rounded-xl border bg-white px-2" /></label>
-          <label className="text-sm">Валюта <select aria-label="Валюта сводки" value={currency} onChange={e => { setCurrency(e.target.value as DashboardCurrency); setModal(null); }} className="min-h-11 rounded-xl border bg-white px-2">{dashboardCurrencies.map(c => <option key={c}>{c}</option>)}</select></label>
-        </>}
+        {!isDemo &&
+          <label className="inline-flex items-center gap-4 text-sm">Месяц <input type="month" aria-label="Месяц сводки" value={month} onChange={e => { if (/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) { setMonth(e.target.value); setModal(null); } }} className="min-h-11 rounded-xl border bg-white px-2" /></label>
+        }
         <Link to="/subscriptions/new" className={actionClass}><span aria-hidden="true">＋</span>Добавить подписку</Link>
       </div>
       <DashboardStatsCards state={statsState} onRetry={() => {
@@ -55,13 +52,13 @@ export default function Dashboard() {
           else reload();
         }} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.4fr)]">
-        <CategoryChart kind={state.kind} currency={currency}
+        <CategoryChart kind={state.kind}
           categories={state.kind === 'ready' ? state.data.categories : []}
           noSubscriptions={state.kind === 'ready' && state.data.subscriptionCount === 0}
           errorMessage={state.kind === 'error' ? state.message : undefined}
           onOpenDetails={() => setModal('categories')}
           onRetry={() => { if (isDemo && scenario === 'error') setScenario('data'); else reload(); }} />
-        <UpcomingPayments currency={currency} state={upcomingState} onShowAll={() => setModal('payments')} onRetry={() => { if (isDemo && scenario === 'error') setScenario('data'); else reload(); }} />
+        <UpcomingPayments state={upcomingState} onShowAll={() => setModal('payments')} onRetry={() => { if (isDemo && scenario === 'error') setScenario('data'); else reload(); }} />
       </div>
       {isDemo && <section aria-label="Режим демонстрации" className="mt-6 rounded-2xl border border-[#cbdcc7] bg-[#eef4e9] px-4 py-3 text-xs">
         <details>
@@ -72,8 +69,8 @@ export default function Dashboard() {
           </div>
         </details>
       </section>}
-      {modal === 'payments' && state.kind === 'ready' && <UpcomingPaymentsModal currency={state.data.currency} payments={state.data.upcoming} onClose={() => setModal(null)} />}
-      {modal === 'categories' && state.kind === 'ready' && <CategoryDetailsModal loadCategories={isDemo ? undefined : loadCategories} currency={state.data.currency} categories={state.data.categories} month={state.data.month} onClose={() => setModal(null)} />}
+      {modal === 'payments' && state.kind === 'ready' && <UpcomingPaymentsModal payments={state.data.upcoming} onClose={() => setModal(null)} />}
+      {modal === 'categories' && state.kind === 'ready' && <CategoryDetailsModal loadCategories={isDemo ? undefined : loadCategories} categories={state.data.categories} month={state.data.month} onClose={() => setModal(null)} />}
     </div>
   );
 }

@@ -9,6 +9,15 @@ export type InboxNotification = {
   genericTitle?: boolean;
 };
 export type InboxFilter = 'all' | 'unread' | 'payments';
+export function formatNotificationMessage(message: string): string {
+  // Notifications contain server-generated text, including historical amounts.
+  // Without a rate or a structured amount, a foreign payment cannot be shown in rubles.
+  if (/(?:\d[\d\s.,]*\s*(?:USD|EUR|CNY)\b|\b(?:USD|EUR|CNY)\s*\d|[$€¥]\s*\d|\d[\d\s.,]*\s*[$€¥])/u.test(message)) {
+    return 'Сумма архивного уведомления недоступна.';
+  }
+  return message.replace(/(\d(?:[\d \u00a0\u202f]*\d)?(?:[.,]\d+)?)\s*RUB\b/g,
+    (_, amount: string) => `${amount.replace('.', ',')}\u00a0₽`);
+}
 export const notificationPresentation: Record<NotificationType, { title: string; icon: string; tone: string }> = {
   PAYMENT_REMINDER: { title: 'Скоро списание', icon: '!', tone: 'reminder' },
   TRIAL_ENDING: { title: 'Пробный период заканчивается', icon: '◷', tone: 'warning' },

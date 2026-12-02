@@ -1,5 +1,5 @@
 import { createApiClient, HttpError } from '../api/client.ts';
-import { currencies, localDateKey, validDate, validId } from '../subscriptions/model.ts';
+import { localDateKey, validDate, validId, type Currency } from '../subscriptions/model.ts';
 import { notificationTypes, type InboxNotification, type NotificationType } from './inboxModel.ts';
 
 const invalid = (): never => { throw new Error('Сервер вернул некорректные данные уведомлений.'); };
@@ -19,7 +19,7 @@ export function parseInbox(value: unknown): InboxNotification[] {
       genericTitle: !notificationTypes.includes(row.type as NotificationType) };
   });
 }
-export type PaymentCandidate = { id: string; name: string; amount: number; currency: string; date: string; status: string };
+export type PaymentCandidate = { id: string; name: string; amount: number; currency: Currency; date: string; status: string };
 export function parsePaymentCandidates(value: unknown): PaymentCandidate[] {
   if (!Array.isArray(value)) return invalid();
   const seen = new Set<string>();
@@ -27,10 +27,10 @@ export function parsePaymentCandidates(value: unknown): PaymentCandidate[] {
     const row = record(entry);
     if (!validId(row.id) || seen.has(String(row.id)) || typeof row.name !== 'string' || !row.name.trim()
       || typeof row.amount !== 'number' || !Number.isFinite(row.amount) || row.amount <= 0
-      || !currencies.includes(row.currency as typeof currencies[number]) || !validDate(row.nextPaymentDate)
+      || row.currency !== 'RUB' || !validDate(row.nextPaymentDate)
       || typeof row.status !== 'string' || !['ACTIVE', 'UNPAID', 'PAUSED', 'CANCELLED'].includes(row.status)) return invalid();
     seen.add(String(row.id));
-    return { id: String(row.id), name: row.name, amount: row.amount, currency: row.currency as string, date: row.nextPaymentDate, status: row.status };
+    return { id: String(row.id), name: row.name, amount: row.amount, currency: row.currency, date: row.nextPaymentDate, status: row.status };
   });
 }
 export function paymentsToConfirm(items: PaymentCandidate[], today = localDateKey()) {

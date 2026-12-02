@@ -60,7 +60,7 @@ export default function DashboardAmountBreakdown({ state, onRetry }: {
               </div>
             </div>
             <p className="font-unbounded mt-1 pl-2 break-words text-[clamp(1.25rem,2.3vw,1.75rem)] leading-tight tracking-tight text-[#195637] [overflow-wrap:anywhere]">
-              {formatStatsMoney(item.amountMinor, state.data.currency)}
+              {formatStatsMoney(item.amountMinor)}
             </p>
           </li>
         ))}

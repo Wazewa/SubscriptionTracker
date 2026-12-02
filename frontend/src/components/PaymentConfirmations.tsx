@@ -4,6 +4,7 @@ import DashboardModal from './DashboardModal';
 import { useApiAction } from '../api/useApiAction';
 import { createInboxApi, paymentsToConfirm, type PaymentCandidate } from '../notifications/api';
 import { SUBSCRIPTIONS_CHANGED } from '../subscriptions/events';
+import { formatSubscriptionMoney } from '../subscriptions/model';
 
 export default function PaymentConfirmations({ state, onReload, onCloseInbox, compact = false, isDemo = false, onConfirmed }: {
   state: { kind: 'loading' | 'ready' | 'error'; items: PaymentCandidate[] }; onReload: () => void; onCloseInbox: () => void; compact?: boolean; isDemo?: boolean; onConfirmed?: (id: string) => void;
@@ -14,7 +15,7 @@ export default function PaymentConfirmations({ state, onReload, onCloseInbox, co
   const [message, setMessage] = useState('');
   const { run, pending, error } = useApiAction();
   const candidates = paymentsToConfirm(state.items);
-  const amount = (item: PaymentCandidate) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: item.currency }).format(item.amount);
+  const amount = (item: PaymentCandidate) => formatSubscriptionMoney(Math.round(item.amount * 100));
   async function confirm(item: PaymentCandidate) {
     if (isDemo) return;
     setMessage('');

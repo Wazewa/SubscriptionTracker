@@ -5,7 +5,7 @@ import { createSubscriptionsApi, SubscriptionsApiError } from '../src/subscripti
 const categoriesDto = [{ categoryId: 1, name: 'Кино', description: null }, { categoryId: 2, name: 'Музыка', description: 'Звук' }];
 const categories = parseCategories(categoriesDto);
 const dto = { id: 1, name: 'Кинопоиск', amount: 299.99, currency: 'RUB', categoryId: 1, period: 'MONTHLY', periodDays: null, nextPaymentDate: '2026-10-20', status: 'ACTIVE' };
-const dtos = [dto, { ...dto, id: 2, name: 'Музыка', categoryId: 2, amount: 120, currency: 'USD', period: 'YEARLY', status: 'PAUSED' }];
+const dtos = [dto, { ...dto, id: 2, name: 'Музыка', categoryId: 2, amount: 120, period: 'YEARLY', status: 'PAUSED' }];
 const rows = parseSubscriptions(dtos, categories);
 const empty = { search: '', category: '', period: '' };
 const reply = (data, status = 200) => new Response(status === 204 ? null : JSON.stringify(data), { status });
@@ -18,12 +18,19 @@ test('backend DTO maps IDs, category IDs, decimal amount, currency and status', 
   assert.equal(dtos[0].amount, 299.99);
   assert.equal(parseSubscriptions([dto])[0].category, 'Категория №1');
 });
-test('all supported periods, currencies and statuses are retained', () => {
-  for (const period of ['WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM']) for (const currency of ['RUB', 'USD', 'EUR', 'CNY']) {
-    const [row] = parseSubscriptions([{ ...dto, period, currency, periodDays: period === 'CUSTOM' ? 17 : null, status: 'CANCELLED' }]);
-    assert.equal(row.period, period.toLowerCase()); assert.equal(row.currency, currency); assert.equal(row.status, 'CANCELLED');
+test('all supported periods and statuses are retained in rubles', () => {
+  for (const period of ['WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM']) {
+    const [row] = parseSubscriptions([{ ...dto, period, periodDays: period === 'CUSTOM' ? 17 : null, status: 'CANCELLED' }]);
+    assert.equal(row.period, period.toLowerCase()); assert.equal(row.currency, 'RUB'); assert.equal(row.status, 'CANCELLED');
   }
-  assert.ok(formatSubscriptionMoney(100, 'USD').includes('$'));
+  assert.match(formatSubscriptionMoney(100), /^1,00\s₽$/);
+  assert.match(formatSubscriptionMoney(29999), /^299,99\s₽$/);
+});
+
+test('foreign subscription amounts are rejected instead of being relabelled as rubles', () => {
+  for (const currency of ['USD', 'EUR', 'CNY', 'GBP', undefined]) {
+    assert.throws(() => parseSubscriptions([{ ...dto, currency }]), /Некорректные данные подписки/);
+  }
 });
 test('malformed DTOs, duplicate/unsafe IDs, dates, statuses and money are rejected', () => {
   for (const data of [null, {}, { content: dtos }, [dto, dto], ...[
@@ -54,7 +61,7 @@ test('GET uses actual Swagger paths, Bearer header and cancellation, no unsuppor
   assert.deepEqual(calls, ['/api/categories', '/api/subscriptions/me']);
 });
 test('POST/PUT preserve full-period amount, numeric categoryId, enum and custom days; DELETE accepts 204', async () => {
-  const payload = { name: 'Сервис', amount: 120.35, currency: 'EUR', nextPaymentDate: '2027-01-01', period: 'CUSTOM', periodDays: 17, categoryId: 2 };
+  const payload = { name: 'Сервис', amount: 120.35, currency: 'RUB', nextPaymentDate: '2027-01-01', period: 'CUSTOM', periodDays: 17, categoryId: 2 };
   const calls = [];
   const api = createSubscriptionsApi('/api', async (url, options) => {
     calls.push([url, options.method]);

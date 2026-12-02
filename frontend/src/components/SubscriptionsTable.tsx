@@ -1,9 +1,8 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { formatPaymentDate } from '../dashboard/model';
 import { formatSubscriptionMoney, periodLabels, type Subscription } from '../subscriptions/model';
-import editIcon from '../assets/icons/edit.svg';
-import deleteIcon from '../assets/icons/delete.svg';
+import SubscriptionActionsMenu from './SubscriptionActionsMenu';
 import DeleteConfirmModal from './DeleteConfirmModal';
 import SubscriptionStatusDialog from './SubscriptionStatusDialog';
 import { subscriptionStatusLabels } from '../subscriptions/model';
@@ -39,7 +38,9 @@ export default function SubscriptionsTable({
   onDelete,
   isDemo = false,
 }: Props) {
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
+  const menuRow = !loading && rows.find(row => row.id === openMenu?.id);
   const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
   const [statusTarget, setStatusTarget] = useState<Subscription | null>(null);
   useEffect(() => {
@@ -49,8 +50,8 @@ export default function SubscriptionsTable({
     onDeleteOpened?.();
   }, [initialDeleteId, loading, rows, onDeleteOpened]);
   useEffect(() => {
-    if (openMenuId) document.getElementById(`subscription-menu-${openMenuId}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [openMenuId]);
+    if (openMenu && !menuRow) closeMenu();
+  }, [openMenu, menuRow, closeMenu]);
 
   return (
     <>
@@ -117,8 +118,8 @@ export default function SubscriptionsTable({
                       </th>
 
                       <td className="whitespace-nowrap px-5 py-5">
-                        {row.monthlyPriceMinor === null ? '—' : formatSubscriptionMoney(row.monthlyPriceMinor, row.currency)}
-                        {row.period !== 'monthly' && <span className="mt-1 block text-xs text-[#687468]">{formatSubscriptionMoney(row.amountMinor, row.currency)} за период</span>}
+                        {row.monthlyPriceMinor === null ? '—' : formatSubscriptionMoney(row.monthlyPriceMinor)}
+                        {row.period !== 'monthly' && <span className="mt-1 block text-xs text-[#687468]">{formatSubscriptionMoney(row.amountMinor)} за период</span>}
                       </td>
 
                       <td className="max-w-48 break-words px-5 py-5">
@@ -145,74 +146,22 @@ export default function SubscriptionsTable({
 
                       <td className="px-5 py-5">{periodLabels[row.period]}{row.period === 'custom' ? `: ${row.periodDays} дн.` : ''}</td>
                       <td className="px-3 py-5">
-                        <div className="flex flex-col items-end" onBlur={(event) => {
-                          if (!event.currentTarget.contains(event.relatedTarget)) setOpenMenuId(null);
-                        }} onKeyDown={(event) => {
-                          if (event.key === 'Escape') { setOpenMenuId(null); event.currentTarget.querySelector('button')?.focus(); }
-                        }}>
+                        <div className="flex flex-col items-end">
                           <button
                             id={`subscription-actions-${row.id}`}
                             type="button"
                             aria-label={`Действия для подписки ${row.name}`}
-                            aria-controls={openMenuId === row.id ? `subscription-menu-${row.id}` : undefined}
-                            aria-expanded={openMenuId === row.id}
-                            onClick={() =>
-                              setOpenMenuId((current) =>
-                                current === row.id ? null : row.id,
-                              )
-                            }
+                            aria-controls={openMenu?.id === row.id ? `subscription-menu-${row.id}` : undefined}
+                            aria-expanded={openMenu?.id === row.id}
+                            aria-haspopup="menu"
+                            onClick={(event) => {
+                              const anchor = event.currentTarget;
+                              setOpenMenu(current => current?.id === row.id ? null : { id: row.id, anchor });
+                            }}
                             className="flex h-11 w-11 items-center justify-center rounded-full text-2xl leading-none text-[#315c35] hover:bg-[#eef4e9] focus-visible:outline-2 focus-visible:outline-green-700"
                           >
                             ⋮
                           </button>
-
-                          {openMenuId === row.id && (
-                            <div
-                              id={`subscription-menu-${row.id}`}
-                              role="group"
-                              aria-label={`Управление подпиской ${row.name}`}
-                              className="mt-1 w-48 rounded-xl border border-[#e1e5dc] bg-white p-2 shadow-lg"
-                            >
-                              <p className="border-b border-[#edf0e8] px-3 py-2 text-xs font-semibold text-[#687468]">
-                                Управление подпиской
-                              </p>
-
-                              <button
-                                type="button"
-                                disabled={!onEdit}
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  onEdit?.(row);
-                                }}
-                                className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm text-[#315c35] hover:bg-[#eef4e9] disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                <img
-                                  src={editIcon}
-                                  alt=""
-                                  aria-hidden="true"
-                                  className="h-4 w-4 object-contain"
-                                />
-                                Изменить
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setDeleteTarget(row);
-                                }}
-                                className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm text-red-600 hover:bg-red-50"
-                              >
-                                <img
-                                  src={deleteIcon}
-                                  alt=""
-                                  aria-hidden="true"
-                                  className="h-4 w-4 object-contain"
-                                />
-                                Удалить
-                              </button>
-                            </div>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -240,6 +189,8 @@ export default function SubscriptionsTable({
         </div>
       </section>
 
+      {openMenu && menuRow && <SubscriptionActionsMenu key={menuRow.id} subscription={menuRow} anchor={openMenu.anchor}
+        onClose={closeMenu} onEdit={onEdit} onDelete={setDeleteTarget} />}
       {statusTarget && <SubscriptionStatusDialog subscription={statusTarget} onClose={() => setStatusTarget(null)} />}
       {deleteTarget && <DeleteConfirmModal subscription={deleteTarget} isDemo={isDemo} onDelete={onDelete} onClose={() => {
         const buttonId = `subscription-actions-${deleteTarget.id}`;

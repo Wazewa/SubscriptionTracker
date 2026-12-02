@@ -16,6 +16,7 @@ export default function Login() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [vkPending, setVkPending] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
     const restore = () => { inFlight.current = false; setPending(false); setVkPending(false); };
@@ -91,7 +92,7 @@ export default function Login() {
               Пароль
             </label>
 
-            <div className="flex h-[37px] items-center gap-[14px] rounded-[14px] border-2 border-[#285d25] px-3 focus-within:ring-2 focus-within:ring-[#3ba273]/30">
+            <div className="relative flex h-[37px] items-center gap-[14px] rounded-[14px] border-2 border-[#285d25] py-0 pl-3 pr-11 focus-within:ring-2 focus-within:ring-[#3ba273]/30">
               <img src={lock1Icon} alt="" className="h-6 w-6 shrink-0" />
 
               <input
@@ -101,10 +102,25 @@ export default function Login() {
                 minLength={8}
                 autoComplete="current-password"
                 disabled={pending}
-                type="password"
+                type={passwordVisible ? 'text' : 'password'}
                 placeholder="Введите пароль"
-                className="w-full bg-transparent text-sm font-bold outline-none placeholder:text-[#858b85]"
+                className="login-password-input min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-sm font-bold shadow-none outline-none placeholder:text-[#858b85]"
               />
+              <button
+                type="button"
+                aria-label={passwordVisible ? 'Скрыть пароль' : 'Показать пароль'}
+                aria-controls="password"
+                aria-pressed={passwordVisible}
+                disabled={pending}
+                onClick={() => setPasswordVisible(visible => !visible)}
+                className="absolute inset-y-0 right-2 my-auto flex h-7 w-7 items-center justify-center rounded-full text-[#285d25] hover:bg-[#f0f7ef] focus-visible:outline-2 focus-visible:outline-[#285d25] disabled:opacity-50"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                  {passwordVisible && <path d="m3 3 18 18" />}
+                </svg>
+              </button>
             </div>
           </div>
 

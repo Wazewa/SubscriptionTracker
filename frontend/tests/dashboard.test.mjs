@@ -8,6 +8,10 @@ test('empty dashboard and zero expenses are valid', () => {
   assert.deepEqual(categoryPercentages([]), []);
   assert.deepEqual(categoryPercentages([{ amountMinor: 0 }]), [0]);
 });
+
+test('foreign dashboard values cannot be displayed as rubles', () => {
+  for (const currency of ['USD', 'EUR', 'CNY', undefined]) assert.throws(() => validateDashboard({ ...empty(), currency }));
+});
 test('nearest payments exclude past dates, include today, sort, limit to 4 without mutating input', () => {
   const payments = [7, 3, 1, 5, 4, 2, 6].map((day) => ({ id: String(day), date: `2026-10-0${day}` }));
   const before = structuredClone(payments);

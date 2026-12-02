@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import SubscriptionStatusDialog from './SubscriptionStatusDialog';
 import { subscriptionStatusLabels } from '../subscriptions/model';
-import { currencies, localDateKey, periodLabels, type Category, type Subscription } from '../subscriptions/model';
+import { localDateKey, periodLabels, type Category, type Subscription } from '../subscriptions/model';
 import { initialFormValues, validateSubscriptionForm, type FormValues, type FormErrors } from '../subscriptions/formModel';
 
 type Props = {
@@ -88,7 +88,7 @@ export default function SubscriptionForm({
 
           <div>
             <label htmlFor="subscription-price" className="block text-sm font-semibold text-[#285d25]">
-              Стоимость за период
+              Стоимость за период, ₽
             </label>
             <input
               id="subscription-price"
@@ -103,12 +103,6 @@ export default function SubscriptionForm({
             />
             {errors.price && <p id="price-error" role="alert" className="mt-1 text-sm text-red-600">{errors.price}</p>}
           </div>
-
-          <label className="block text-sm font-semibold text-[#285d25]">Валюта
-            <select value={values.currency} onChange={(event) => update('currency', event.target.value as FormValues['currency'])} className={inputClass}>
-              {currencies.map((currency) => <option key={currency}>{currency}</option>)}
-            </select>
-          </label>
 
           <div>
             <label htmlFor="subscription-period" className="block text-sm font-semibold text-[#285d25]">

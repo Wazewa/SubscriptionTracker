@@ -108,6 +108,10 @@ export default function Login() {
             </div>
           </div>
 
+          <div className="text-right">
+            <Link to="/forgot-password" className="inline-block min-h-11 py-2 text-sm font-bold text-[#285d25] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25]">Забыли пароль?</Link>
+          </div>
+
           <button
             type="submit"
             disabled={pending}

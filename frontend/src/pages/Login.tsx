@@ -83,7 +83,7 @@ export default function Login() {
             </div>
           </div>
 
-          <div>
+          <div className="!mb-1">
             <label
               htmlFor="password"
               className="mb-0.5 block px-[10px] text-[16px] font-bold leading-[16px] text-[#285d25]"
@@ -106,16 +106,15 @@ export default function Login() {
                 className="w-full bg-transparent text-sm font-bold outline-none placeholder:text-[#858b85]"
               />
             </div>
-          </div>
-
-          <div className="text-right">
-            <Link to="/forgot-password" className="inline-block min-h-11 py-2 text-sm font-bold text-[#285d25] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25]">Забыли пароль?</Link>
+            <div className="text-right">
+              <Link to="/forgot-password" className="inline-block min-h-8 py-1.5 text-sm font-bold text-[#285d25] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25]">Забыли пароль?</Link>
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={pending}
-            className="font-unbounded !mt-3 flex min-h-[38px] w-full items-center justify-center rounded-full bg-[#3ba273] px-3 py-1 text-[18px] font-bold text-white hover:bg-[#318c62] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="font-unbounded !mt-0 flex min-h-[38px] w-full items-center justify-center rounded-full bg-[#3ba273] px-3 py-1 text-[18px] font-bold text-white hover:bg-[#318c62] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {pending && !vkPending ? 'Входим…' : 'Войти'}
           </button>

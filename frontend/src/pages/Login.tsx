@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { demoReturnTarget } from '../auth/demoReturnTarget';
+import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
 import DemoEntry from '../components/DemoEntry';
 import { prepareVkLogin, vkConfig, VkLoginError } from '../auth/vk';
 
@@ -17,12 +18,20 @@ export default function Login() {
   const [message, setMessage] = useState('');
   const [vkPending, setVkPending] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [hasInput, setHasInput] = useState(false);
+  const { confirmLeave, setDirty } = useLeaveGuard();
+  useUnsavedChanges(hasInput);
   const inFlight = useRef(false);
   useEffect(() => {
-    const restore = () => { inFlight.current = false; setPending(false); setVkPending(false); };
+    const restore = () => {
+      inFlight.current = false;
+      setPending(false);
+      setVkPending(false);
+      setDirty(hasInput);
+    };
     window.addEventListener('pageshow', restore);
     return () => window.removeEventListener('pageshow', restore);
-  }, []);
+  }, [hasInput, setDirty]);
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || !event.currentTarget.reportValidity()) return;
@@ -30,6 +39,7 @@ export default function Login() {
     inFlight.current = true; setPending(true); setMessage('');
     try {
       await login(String(values.get('email')).trim(), String(values.get('password')));
+      setDirty(false);
       navigate(demoReturnTarget(location.state?.from), { replace: true });
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Не удалось войти.'); }
     finally { inFlight.current = false; setPending(false); }
@@ -40,8 +50,10 @@ export default function Login() {
     try {
       const config = vkConfig(import.meta.env.VITE_VK_CLIENT_ID, import.meta.env.VITE_VK_REDIRECT_URI, window.location.origin);
       const url = await prepareVkLogin(config, location.state?.from, sessionStorage);
+      setDirty(false);
       window.location.assign(url);
     } catch (error) {
+      setDirty(hasInput);
       setMessage(error instanceof VkLoginError ? error.message : 'Не удалось начать вход через ВК. Попробуйте снова.');
       inFlight.current = false; setPending(false); setVkPending(false);
     }
@@ -56,6 +68,7 @@ export default function Login() {
 
         <form
           className="space-y-[18px]"
+          onChange={event => setHasInput(Array.from(new FormData(event.currentTarget).values()).some(Boolean))}
           onSubmit={handleSubmit}
           aria-busy={pending}
         >
@@ -136,7 +149,7 @@ export default function Login() {
         <div className="my-[7px] flex items-center text-[18px] leading-5 text-[#171717]" aria-hidden="true">
           <span className="h-px flex-1 bg-[#3ba273]" /><span className="px-0.5">или</span><span className="h-px flex-1 bg-[#3ba273]" />
         </div>
-        <button type="button" onClick={handleVkLogin} disabled={pending} aria-busy={vkPending}
+        <button type="button" onClick={() => confirmLeave(handleVkLogin)} disabled={pending} aria-busy={vkPending}
           className="font-unbounded flex min-h-[38px] w-full items-center justify-center rounded-full border-2 border-[#285d25] bg-white px-3 py-1 text-[17px] font-bold text-[#216b43] transition-colors hover:bg-[#f0f7ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25] disabled:cursor-not-allowed disabled:opacity-50">
           {vkPending ? 'Открываем ВК…' : 'Войти через ВК'}
         </button>

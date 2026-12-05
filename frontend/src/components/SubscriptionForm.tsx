@@ -1,5 +1,6 @@
 
 import { useState, type FormEvent } from 'react';
+import { useUnsavedChanges } from './UnsavedChanges';
 import SubscriptionStatusDialog from './SubscriptionStatusDialog';
 import { subscriptionStatusLabels } from '../subscriptions/model';
 import { localDateKey, periodLabels, type Category, type Subscription } from '../subscriptions/model';
@@ -29,7 +30,10 @@ export default function SubscriptionForm({
   pending = false,
   isDemo = false,
 }: Props) {
-  const [values, setValues] = useState<FormValues>(() => initialFormValues(initialSubscription));
+  const [initial] = useState(() => initialFormValues(initialSubscription));
+  const [values, setValues] = useState<FormValues>(initial);
+  useUnsavedChanges((Object.keys(initial) as (keyof FormValues)[]).some(field =>
+    (field !== 'periodDays' || values.period === 'custom') && values[field] !== initial[field]));
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState('');

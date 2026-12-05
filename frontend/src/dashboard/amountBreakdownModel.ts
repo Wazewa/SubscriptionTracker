@@ -1,4 +1,4 @@
-import type { Subscription, Currency } from '../subscriptions/model.ts';
+import type { Subscription } from '../subscriptions/model.ts';
 
 export const breakdownGroups = [
   { id: 'monthly', title: 'Ежемесячные', color: '#195637' },
@@ -8,7 +8,6 @@ export const breakdownGroups = [
   { id: 'other', title: 'Другие', color: '#747c79' },
 ] as const;
 export type AmountBreakdown = {
-  currency: Currency;
   groups: (typeof breakdownGroups[number] & { count: number; amountMinor: number; percentage: number })[];
 };
 
@@ -38,12 +37,13 @@ function allocate(values: bigint[], divisor: bigint, target: bigint): bigint[] {
   return result;
 }
 
-export function aggregateAmountBreakdown(subscriptions: Subscription[], currency: Currency, serverTotalMinor: number): AmountBreakdown {
+export function aggregateAmountBreakdown(subscriptions: Subscription[], serverTotalMinor: number): AmountBreakdown {
   if (!Number.isSafeInteger(serverTotalMinor) || serverTotalMinor < 0 || serverTotalMinor % 100 !== 0) throw new Error('Некорректный месячный итог.');
   const totals = breakdownGroups.map(() => 0n);
   const counts = breakdownGroups.map(() => 0);
   for (const subscription of subscriptions) {
-    if (subscription.status !== 'ACTIVE' || subscription.currency !== currency) continue;
+    if (subscription.currency !== 'RUB') throw new Error('Некорректные данные подписки.');
+    if (subscription.status !== 'ACTIVE') continue;
     const group = subscription.period === 'custom'
       ? subscription.periodDays !== null && subscription.periodDays >= 85 && subscription.periodDays <= 95 ? 'quarterly' : 'other'
       : subscription.period;
@@ -57,6 +57,6 @@ export function aggregateAmountBreakdown(subscriptions: Subscription[], currency
   const amounts = allocate(totals, 100n, serverTotal / 100n).map(value => value * 100n);
   // Percentages refer to the displayed monthly contributions and the server total.
   const percentages = serverTotal === 0n ? totals.map(() => 0n) : allocate(amounts.map(value => value * 100n), serverTotal, 100n);
-  return { currency, groups: breakdownGroups.map((group, index) => ({ ...group, count: counts[index],
+  return { groups: breakdownGroups.map((group, index) => ({ ...group, count: counts[index],
     amountMinor: Number(amounts[index]), percentage: Number(percentages[index]) })) };
 }

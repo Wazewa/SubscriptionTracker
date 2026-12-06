@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { UnsavedChangesProvider } from './components/UnsavedChanges';
 import AppLayout from './components/AppLayout';
@@ -37,6 +37,9 @@ const router = createBrowserRouter(createRoutesFromElements(
   <Route element={<AuthProvider><UnsavedChangesProvider><Outlet /></UnsavedChangesProvider></AuthProvider>}>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
     <Route path="/auth/vk/callback" element={<VkCallback />} />
+    <Route path="/forgot-password" element={<PasswordRecovery kind="forgot" />} />
+    <Route path="/reset-password" element={<PasswordRecovery kind="reset" />} />
+    {PasswordRecoveryPreview && <Route path="/dev/password-recovery" element={<Suspense fallback={<p role="status">Загрузка предпросмотра…</p>}><PasswordRecoveryPreview /></Suspense>} />}
     <Route element={<PublicRoute />}>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
@@ -55,31 +58,5 @@ const router = createBrowserRouter(createRoutesFromElements(
 ));
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/auth/vk/callback" element={<VkCallback />} />
-          <Route path="/forgot-password" element={<PasswordRecovery kind="forgot" />} />
-          <Route path="/reset-password" element={<PasswordRecovery kind="reset" />} />
-          {PasswordRecoveryPreview && <Route path="/dev/password-recovery" element={<Suspense fallback={<p role="status">Загрузка предпросмотра…</p>}><PasswordRecoveryPreview /></Suspense>} />}
-          <Route element={<PublicRoute />}>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-          </Route>
-          <Route element={<ProtectedRoute />}>
-            <Route element={<ToastProvider><AppLayout /></ToastProvider>}>
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/subscriptions" element={<SubscriptionsPage />} />
-              <Route path="/subscriptions/new" element={<NewSubscription />} />
-              <Route path="/subscriptions/:id/edit" element={<EditSubscription />} />
-              <Route path="/settings" element={<Settings />} />
-            </Route>
-          </Route>
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }

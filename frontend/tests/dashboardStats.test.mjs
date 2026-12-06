@@ -43,9 +43,9 @@ test('negative, fractional and unsafe monetary aggregates are rejected for eithe
   }
 });
 
-test('supported currencies retain their units and unsupported currencies are rejected', () => {
-  for (const currency of ['USD', 'EUR', 'CNY']) assert.equal(validateDashboardStats({ ...stats(), currency }).currency, currency);
-  for (const currency of ['GBP', 'rub', ['RUB'], null]) {
+test('only RUB aggregates can reach the cards; foreign values are never relabelled', () => {
+  assert.equal(validateDashboardStats(stats()).currency, 'RUB');
+  for (const currency of ['USD', 'EUR', 'CNY', 'GBP', 'rub', ['RUB'], null]) {
     assert.throws(() => validateDashboardStats({ ...stats(), currency }), /Некорректные данные/);
   }
 });

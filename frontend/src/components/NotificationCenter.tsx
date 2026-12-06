@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardModal from './DashboardModal';
-import { filterInbox, localDayKey, notificationDayLabel, notificationPresentation, type InboxFilter, type InboxNotification } from '../notifications/inboxModel';
+import { filterInbox, formatNotificationMessage, localDayKey, notificationDayLabel, notificationPresentation, type InboxFilter, type InboxNotification } from '../notifications/inboxModel';
 import type { PaymentCandidate } from '../notifications/api';
-import { subscriptionStatusLabels, type Subscription } from '../subscriptions/model';
+import { formatSubscriptionMoney, subscriptionStatusLabels, type Subscription } from '../subscriptions/model';
 
 export type InboxState = { kind: 'ready'; items: InboxNotification[] } | { kind: 'loading' } | { kind: 'error' } | { kind: 'unavailable' };
 type Props = {
@@ -28,8 +28,8 @@ export default function NotificationCenter({ state, read, onRead, onHide, onRetr
   return <DashboardModal titleId="notification-center-title" onClose={onClose}>
     <header className="inbox-heading"><div><h2 id="notification-center-title" tabIndex={-1} className="font-unbounded">{details ? 'Информация о подписке' : 'Уведомления'}</h2><p>{details ? title(details) : 'Важные события и предстоящие платежи'}</p></div><button type="button" className="inbox-close" aria-label="Закрыть уведомления" onClick={onClose}>×</button></header>
     {details ? <div className="inbox-detail">
-      <p className="inbox-message">{details.message}</p>
-      {subscription ? <dl className="inbox-subscription-info"><dt>Подписка</dt><dd>{subscription.name}</dd><dt>Стоимость за период</dt><dd>{new Intl.NumberFormat('ru-RU', { style: 'currency', currency: subscription.currency }).format(subscription.amount)}</dd><dt>Дата списания</dt><dd>{new Date(`${subscription.date}T12:00:00`).toLocaleDateString('ru-RU')}</dd><dt>Статус</dt><dd>{subscriptionStatusLabels[subscription.status as Subscription['status']] ?? subscription.status}</dd></dl>
+      <p className="inbox-message">{formatNotificationMessage(details.message)}</p>
+      {subscription ? <dl className="inbox-subscription-info"><dt>Подписка</dt><dd>{subscription.name}</dd><dt>Стоимость за период</dt><dd>{formatSubscriptionMoney(Math.round(subscription.amount * 100))}</dd><dt>Дата списания</dt><dd>{new Date(`${subscription.date}T12:00:00`).toLocaleDateString('ru-RU')}</dd><dt>Статус</dt><dd>{subscriptionStatusLabels[subscription.status as Subscription['status']] ?? subscription.status}</dd></dl>
         : <p className="inbox-payment-hint">{!details.subscriptionId ? 'Уведомление не связано с подпиской.' : subscriptionsReady ? 'Связанная подписка отсутствует или недоступна.' : 'Информация о подписке пока не загружена.'}</p>}
       <div className="inbox-actions"><button type="button" className="inbox-read-button" onClick={() => setDetails(null)}>К уведомлениям</button>{subscription && <button type="button" className="inbox-primary" onClick={() => editSubscription(subscription.id)}>Редактировать подписку</button>}</div>
     </div> : <>
@@ -50,7 +50,7 @@ export default function NotificationCenter({ state, read, onRead, onHide, onRetr
             <article className={`inbox-card ${isRead ? 'is-read' : 'is-unread'}`} aria-labelledby={`notification-${item.id}`}>
               <span className={`inbox-type inbox-type-${presentation.tone}`} aria-hidden="true">{presentation.icon}</span>
               <div className="inbox-card-body">
-                <button type="button" className="inbox-card-open" onClick={() => openDetails(item)} aria-label={`Открыть: ${title(item)}`}><span className="inbox-card-heading"><span id={`notification-${item.id}`} className="inbox-card-title">{title(item)}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time></span><span className="inbox-message block">{item.message}</span></button>
+                <button type="button" className="inbox-card-open" onClick={() => openDetails(item)} aria-label={`Открыть: ${title(item)}`}><span className="inbox-card-heading"><span id={`notification-${item.id}`} className="inbox-card-title">{title(item)}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time></span><span className="inbox-message block">{formatNotificationMessage(item.message)}</span></button>
                 <div className="inbox-card-footer">{isRead ? <span className="inbox-read-status">✓ Прочитано</span> : <><span className="inbox-unread-status"><span aria-hidden="true" />Новое</span><button type="button" className="inbox-read-button" onClick={() => onRead(item.id)}>Прочитать</button></>}</div>
                 {renderPaymentActions?.(item)}
                 <div className="inbox-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(null); }} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMenu(null); event.currentTarget.querySelector('button')?.focus(); } }}>

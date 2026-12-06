@@ -4,7 +4,7 @@ export type CategoryTotal = { id: string; name: string; amountMinor: number; oth
 export type UpcomingPayment = { id: string; name: string; categoryName?: string; date: string; amountMinor: number };
 export type DashboardData = {
   month: string;
-  currency: string;
+  currency: 'RUB';
   subscriptionCount?: number;
   totalMinor: number;
   categories: CategoryTotal[];
@@ -23,7 +23,7 @@ export function isDateKey(value: string): boolean {
 
 export function validateDashboard(data: DashboardData): DashboardData {
   const money = (value: number) => Number.isSafeInteger(value) && value >= 0;
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) || !['RUB', 'USD', 'EUR', 'CNY'].includes(data.currency)
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) || data.currency !== 'RUB'
     || (data.subscriptionCount !== undefined && (!Number.isSafeInteger(data.subscriptionCount) || data.subscriptionCount < 0)) || !money(data.totalMinor)) {
     throw new Error('Некорректные данные сводки.');
   }
@@ -73,8 +73,8 @@ export function categoryPercentages(categories: CategoryTotal[]): number[] {
   return rounded;
 }
 
-export function formatMoney(minor: number, currency = 'RUB'): string {
-  return new Intl.NumberFormat('ru-RU', { style: 'currency', currency, maximumFractionDigits: 2 }).format(minor / 100);
+export function formatMoney(minor: number): string {
+  return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(minor / 100);
 }
 
 export function formatPaymentDate(date: string): string {

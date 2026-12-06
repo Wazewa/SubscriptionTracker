@@ -1,7 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterInbox, inboxReadKey, loadReadNotifications, saveReadNotifications, loadHiddenNotifications, saveHiddenNotifications, notificationDayLabel, notificationPresentation } from '../src/notifications/inboxModel.ts';
+import { filterInbox, formatNotificationMessage, inboxReadKey, loadReadNotifications, saveReadNotifications, loadHiddenNotifications, saveHiddenNotifications, notificationDayLabel, notificationPresentation } from '../src/notifications/inboxModel.ts';
 import { createInboxDemo } from '../src/notifications/inboxDemo.ts';
+
+test('server notification amounts use the ruble sign without changing their value', () => {
+  assert.equal(formatNotificationMessage('Оплата подтверждена: «Кино» на 299.99 RUB'), 'Оплата подтверждена: «Кино» на 299,99\u00a0₽');
+  assert.equal(formatNotificationMessage('Цена: с 599 RUB до 699.01 RUB.'), 'Цена: с 599\u00a0₽ до 699,01\u00a0₽.');
+  assert.equal(formatNotificationMessage('Списание: 9 999 999 999.99 RUB'), 'Списание: 9 999 999 999,99\u00a0₽');
+  for (const text of ['299,99 ₽', 'Подписка продлена', 'Сервис RUBY', 'Название USD']) assert.equal(formatNotificationMessage(text), text);
+});
+
+test('historical foreign amounts are unavailable rather than converted or relabelled', () => {
+  for (const amount of ['10 USD', '10.99 EUR', '200 CNY', '$10', '€ 10', '10 €', '¥200', 'USD 10']) {
+    assert.equal(formatNotificationMessage(`Скоро списание: ${amount}`), 'Сумма архивного уведомления недоступна.');
+  }
+});
 
 test('filters unread notifications independently of their event type; payments exclude trial and system', () => {
   const items = createInboxDemo(new Date(2026, 10, 25, 16));

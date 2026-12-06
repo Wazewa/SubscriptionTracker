@@ -10,7 +10,6 @@ import {
 
 type CategoryDetailsModalProps = {
   categories: CategoryTotal[];
-  currency?: string;
   loadCategories?: (month: string, signal: AbortSignal) => Promise<CategoryTotal[]>;
   month: string;
   onClose: () => void;
@@ -45,7 +44,6 @@ function getAvailableMonths(currentMonth: string) {
 
 export default function CategoryDetailsModal({
   categories,
-  currency = 'RUB',
   loadCategories,
   month,
   onClose,
@@ -160,7 +158,7 @@ export default function CategoryDetailsModal({
                   Всего за месяц
                 </p>
                 <p className="text-2xl font-bold leading-tight text-[#287b4b]">
-                  {formatMoney(totalMinor, currency)}
+                  {formatMoney(totalMinor)}
                 </p>
               </div>
 
@@ -177,7 +175,7 @@ export default function CategoryDetailsModal({
                           {category.name}
                         </p>
                         <p className="shrink-0 text-sm font-bold text-[#252b27]">
-                          {formatMoney(category.amountMinor, currency)}
+                          {formatMoney(category.amountMinor)}
                         </p>
                       </div>
 

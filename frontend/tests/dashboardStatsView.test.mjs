@@ -31,7 +31,7 @@ const ready = (patch = {}) => ({ kind: 'ready', data: {
 } });
 
 test('breakdown keeps its heading but hides mock values and colored segments during loading, error and empty states', () => {
-  for (const state of [{ kind: 'loading' }, { kind: 'error' }, { kind: 'ready', data: aggregateAmountBreakdown([], 'RUB', 0) }]) {
+  for (const state of [{ kind: 'loading' }, { kind: 'error' }, { kind: 'ready', data: aggregateAmountBreakdown([], 0) }]) {
     const html = renderToStaticMarkup(createElement(DashboardAmountBreakdown, { state, onRetry() {} }));
     assert.match(html, /Из чего складывается сумма — по периодичности/);
     assert.doesNotMatch(html, /₽|\d+%|5 подписок|2 подписки|1 подписка|background-color|Временные данные/);
@@ -53,7 +53,7 @@ test('breakdown keeps its heading but hides mock values and colored segments dur
 
 test('breakdown success renders five real monthly contributions without mock notice', () => {
   const subscriptions = parseSubscriptions([{ id: 1, name: 'Месячная', amount: 3280, currency: 'RUB', period: 'MONTHLY', periodDays: null, categoryId: 1, status: 'ACTIVE', nextPaymentDate: '2099-01-01' }]);
-  const html = renderToStaticMarkup(createElement(DashboardAmountBreakdown, { state: { kind: 'ready', data: aggregateAmountBreakdown(subscriptions, 'RUB', 328000) }, onRetry() {} }));
+  const html = renderToStaticMarkup(createElement(DashboardAmountBreakdown, { state: { kind: 'ready', data: aggregateAmountBreakdown(subscriptions, 328000) }, onRetry() {} }));
   assert.doesNotMatch(html, /Временные данные|TODO/);
   assert.match(html, /3\s280\s₽/);
   assert.match(html, /100%/);
@@ -65,7 +65,7 @@ test('breakdown success renders five real monthly contributions without mock not
 
 test('DEV breakdown fixtures reconcile with the actual demo upper card', () => {
   const stats = createDemoDashboardStats();
-  const data = aggregateAmountBreakdown(parseSubscriptions(demoBreakdownSubscriptions), stats.currency, stats.monthlyEquivalentMinor);
+  const data = aggregateAmountBreakdown(parseSubscriptions(demoBreakdownSubscriptions), stats.monthlyEquivalentMinor);
   assert.equal(data.groups.reduce((sum, item) => sum + item.amountMinor, 0), stats.monthlyEquivalentMinor);
   assert.ok(data.groups.every(item => item.count > 0));
 });

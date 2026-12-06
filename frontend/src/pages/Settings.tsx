@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { createAuthApi } from '../auth/api';
 import { validatePasswordChange, type PasswordValues } from '../auth/password';
 import { useApiAction } from '../api/useApiAction';
+import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
 import mailIcon from '../assets/icons/mail.svg';
 
 const empty: PasswordValues = { currentPassword: '', newPassword: '', confirmNewPassword: '' };
@@ -12,6 +13,8 @@ export default function Settings() {
   const { user, logout } = useAuth(); const navigate = useNavigate();
   const { pending, error, run } = useApiAction();
   const [values, setValues] = useState(empty);
+  const { setDirty } = useLeaveGuard();
+  useUnsavedChanges(Object.values(values).some(Boolean));
   const [errors, setErrors] = useState<Partial<Record<keyof PasswordValues, string>>>({});
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (pending) return;
@@ -19,6 +22,7 @@ export default function Settings() {
     if (Object.keys(validation).length) return;
     const result = await run((token, signal) => createAuthApi(import.meta.env.VITE_API_BASE_URL || '/api').changePassword(token, values, signal));
     if (result) {
+      setDirty(false);
       setValues(empty); logout();
       navigate('/login', { replace: true, state: { notice: 'Пароль изменён. Войдите с новым паролем. Предыдущие сессии завершены.' } });
     }

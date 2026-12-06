@@ -22,6 +22,12 @@ test('only active due subscriptions or UNPAID may be confirmed, not future, paus
   assert.throws(() => parsePaymentCandidates([{ ...payment, amount: -1 }]));
   assert.throws(() => parsePaymentCandidates([{ ...payment, nextPaymentDate: '2026-02-30' }]));
 });
+
+test('foreign payment candidates cannot be presented or confirmed as ruble amounts', () => {
+  for (const currency of ['USD', 'EUR', 'CNY', undefined]) {
+    assert.throws(() => parsePaymentCandidates([{ ...payment, currency }]), /некорректные данные уведомлений/);
+  }
+});
 test('GET uses same-origin documented endpoints and bearer authentication', async () => {
   const calls = [];
   const api = createInboxApi('/api', async (url, options) => { calls.push({ url, options }); return Response.json(url.endsWith('/notifications') ? [notification] : [payment]); });

@@ -2,6 +2,7 @@ import Logo from "../components/Logo";
 import { useRef, useState, type FormEvent } from 'react';
 import { createAuthApi } from '../auth/api';
 import { Link } from 'react-router-dom';
+import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
 import ConsentDialog from '../components/ConsentDialog';
 import EmailConfirmationMessage from '../components/EmailConfirmationMessage';
 import { consentDocument } from '../registration/consentDocument';
@@ -18,6 +19,9 @@ export default function Register() {
   const [previewEmail, setPreviewEmail] = useState(false);
   const [pending, setPending] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const [hasInput, setHasInput] = useState(false);
+  const { confirmLeave } = useLeaveGuard();
+  useUnsavedChanges(!registered && !previewEmail && hasInput);
   const inFlight = useRef(false);
   const canAgree = Boolean(consentDocument.approved && consentDocument.text && consentDocument.version) || import.meta.env.DEV;
 
@@ -76,6 +80,7 @@ export default function Register() {
 
         <form
           className="space-y-[9px]"
+          onChange={event => setHasInput(Array.from(new FormData(event.currentTarget).values()).some(Boolean))}
           noValidate
           onSubmit={handleSubmit}
           aria-busy={pending}
@@ -198,7 +203,7 @@ export default function Register() {
       </p>
       <p id="registration-unavailable" className="mt-4 text-center text-sm text-[#687468]">{consentDocument.approved ? 'Отправка письма подтверждения пока не подключена.' : 'API подключён. Создание аккаунта недоступно до утверждения текста согласия.'}</p>
       </section>
-      {import.meta.env.DEV && <button type="button" onClick={() => setPreviewEmail(true)} className="mt-3 rounded-lg border border-[#cbdcc7] px-4 py-2 text-xs text-[#45643b] hover:bg-white focus-visible:outline-2 focus-visible:outline-green-700">Предпросмотр сообщения о почте (без отправки)</button>}
+      {import.meta.env.DEV && <button type="button" onClick={() => confirmLeave(() => { setHasInput(false); setPreviewEmail(true); })} className="mt-3 rounded-lg border border-[#cbdcc7] px-4 py-2 text-xs text-[#45643b] hover:bg-white focus-visible:outline-2 focus-visible:outline-green-700">Предпросмотр сообщения о почте (без отправки)</button>}
       <ConsentDialog open={consentOpen} onClose={() => setConsentOpen(false)} />
     </main>
   );

@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { UnsavedChangesProvider } from './components/UnsavedChanges';
 import AppLayout from './components/AppLayout';
 import Login from './pages/Login';
+import PasswordRecovery from './pages/PasswordRecovery';
 import VkCallback from './pages/VkCallback';
 import Register from './pages/Register';
 import Settings from './pages/Settings';
@@ -12,6 +13,8 @@ import Dashboard from './pages/Dashboard';
 import NewSubscription from './pages/NewSubscription';
 import EditSubscription from './pages/EditSubscription';
 import { ToastProvider } from './notifications/ToastProvider';
+
+const PasswordRecoveryPreview = import.meta.env.DEV ? lazy(() => import('./pages/PasswordRecoveryPreview')) : null;
 
 function ProtectedRoute() {
   const { user, loading } = useAuth();
@@ -34,6 +37,9 @@ const router = createBrowserRouter(createRoutesFromElements(
   <Route element={<AuthProvider><UnsavedChangesProvider><Outlet /></UnsavedChangesProvider></AuthProvider>}>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
     <Route path="/auth/vk/callback" element={<VkCallback />} />
+    <Route path="/forgot-password" element={<PasswordRecovery kind="forgot" />} />
+    <Route path="/reset-password" element={<PasswordRecovery kind="reset" />} />
+    {PasswordRecoveryPreview && <Route path="/dev/password-recovery" element={<Suspense fallback={<p role="status">Загрузка предпросмотра…</p>}><PasswordRecoveryPreview /></Suspense>} />}
     <Route element={<PublicRoute />}>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />

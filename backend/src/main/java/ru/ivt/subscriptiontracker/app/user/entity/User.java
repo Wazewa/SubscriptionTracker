@@ -29,9 +29,6 @@ public class User {
     @Column(name = "email", nullable = false, unique = true, length = 256)
     private String email;
 
-    @Column(name = "base_currency", nullable = false, length = 3)
-    private String baseCurrency;
-
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 

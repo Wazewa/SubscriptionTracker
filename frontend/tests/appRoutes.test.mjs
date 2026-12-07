@@ -36,7 +36,8 @@ test('real app router keeps reset, forgot-password and unsaved-change protection
   assert.equal(window.location.pathname, '/login');
   await click('a[href="/forgot-password"]');
   assert.equal(window.location.pathname, '/forgot-password');
-  assert.match(document.body.textContent, /Восстановление пароля пока недоступно/);
+  assert.match(document.body.textContent, /Восстановление пароля/);
+  assert.equal(document.querySelector('button[type="submit"]').disabled, false);
   await click('a[href="/login"]');
 
   const email = document.querySelector('#email');

@@ -11,6 +11,7 @@ export type RecoveryStatus = 'idle' | 'pending' | 'success' | 'error' | 'unavail
 type Props = {
   kind: 'forgot' | 'reset';
   status: RecoveryStatus;
+  errorMessage?: string;
   onSubmit?: (values: { email: string } | ResetPasswordValues) => void;
 };
 
@@ -39,7 +40,7 @@ function PasswordInput({ id, label, icon, placeholder, error, disabled, value, o
   </div>;
 }
 
-export default function PasswordRecoveryScreen({ kind, status, onSubmit }: Props) {
+export default function PasswordRecoveryScreen({ kind, status, onSubmit, errorMessage }: Props) {
   const [email, setEmail] = useState('');
   const [passwords, setPasswords] = useState<ResetPasswordValues>({ newPassword: '', confirmNewPassword: '' });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -109,7 +110,7 @@ export default function PasswordRecoveryScreen({ kind, status, onSubmit }: Props
             value={passwords.confirmNewPassword} onChange={value => { setPasswords(values => ({ ...values, confirmNewPassword: value })); setErrors({}); }} onBlur={() => checkPassword('confirmNewPassword')} />
           <p className="recovery-password-hint">От 8 до 72 символов, не более 72 байт UTF-8.</p>
         </>}
-        {status === 'error' && <div ref={notice} tabIndex={-1} role="alert" className="recovery-error">{kind === 'forgot' ? 'Не удалось отправить ссылку. Попробуйте ещё раз.' : 'Не удалось сохранить пароль. Попробуйте ещё раз.'}</div>}
+        {status === 'error' && <div ref={notice} tabIndex={-1} role="alert" className="recovery-error">{errorMessage || (kind === 'forgot' ? 'Не удалось отправить ссылку. Попробуйте ещё раз.' : 'Не удалось сохранить пароль. Попробуйте ещё раз.')}</div>}
         {unavailable && <p id="recovery-unavailable" role="status" className="recovery-unavailable">{RECOVERY_UNAVAILABLE_MESSAGE}{kind === 'reset' && ' Проверка ссылки пока недоступна.'}</p>}
         <button type="submit" className="recovery-action" disabled={pending || unavailable} aria-describedby={unavailable ? 'recovery-unavailable' : undefined}>
           {pending ? kind === 'forgot' ? 'Отправляем…' : 'Сохраняем…' : kind === 'forgot' ? 'Отправить ссылку для восстановления' : 'Сохранить новый пароль'}

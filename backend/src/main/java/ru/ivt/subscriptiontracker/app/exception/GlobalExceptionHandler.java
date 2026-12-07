@@ -11,18 +11,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import ru.ivt.subscriptiontracker.app.auth.exception.InvalidCredentialsException;
-import ru.ivt.subscriptiontracker.app.auth.exception.InvalidPasswordChangeException;
-import ru.ivt.subscriptiontracker.app.auth.exception.InvalidRegistrationException;
+import ru.ivt.subscriptiontracker.app.auth.exception.*;
 import ru.ivt.subscriptiontracker.app.dto.response.ApiError;
 import ru.ivt.subscriptiontracker.app.notification.exception.NotificationNotFoundException;
 import ru.ivt.subscriptiontracker.app.subscription.exception.SubscriptionNotFoundException;
 import ru.ivt.subscriptiontracker.app.user.exception.UserAlreadyExistsException;
 import ru.ivt.subscriptiontracker.app.user.exception.UserNotFoundException;
 import ru.ivt.subscriptiontracker.app.category.exception.CategoryNotFoundException;
-import ru.ivt.subscriptiontracker.app.auth.exception.VkAccessDeniedException;
-import ru.ivt.subscriptiontracker.app.auth.exception.VkNotConfiguredException;
-import ru.ivt.subscriptiontracker.app.auth.exception.VkUnavailableException;
 
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -89,6 +84,12 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 exception.getMessage()
         );
+    }
+
+    @ExceptionHandler(InvalidResetTokenException.class)
+    public ResponseEntity<ApiError> handleInvalidResetToken(InvalidResetTokenException exception) {
+        log.warn("Invalid reset token");
+        return buildError(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler(UserAlreadyExistsException.class)

@@ -19,8 +19,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_MS = 60_000;
-    private static final Set<String> AUTH_PATHS =
-            Set.of("/api/auth/login", "/api/auth/register", "/api/auth/vk");
+    private static final Set<String> AUTH_PATHS = Set.of(
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/vk",
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password"
+    );
 
     private final int authLimit;
     private final int apiLimit;

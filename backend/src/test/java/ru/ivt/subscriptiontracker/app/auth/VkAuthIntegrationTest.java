@@ -268,8 +268,8 @@ class VkAuthIntegrationTest {
 
     private void insertPasswordUser(String email) {
         jdbc.update("""
-                insert into users (email, base_currency, status, password_hash, token_version)
-                values (?, 'RUB', 'PENDING', 'hash', 0)""", email);
+                insert into users (email, status, password_hash, token_version)
+                values (?, 'PENDING', 'hash', 0)""", email);
     }
 
     static class FakeVk {

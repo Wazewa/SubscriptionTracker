@@ -69,7 +69,6 @@ public class AuthService {
         user.setPasswordHash(
                 passwordEncoder.encode(request.password())
         );
-        user.setBaseCurrency("RUB");
         user.setStatus("PENDING");
 
         User savedUser = userRepository.save(user);
@@ -79,7 +78,7 @@ public class AuthService {
         return new UserResponse(
                 savedUser.getUserId(),
                 savedUser.getEmail(),
-                savedUser.getBaseCurrency(),
+                "RUB",
                 savedUser.getStatus()
         );
     }
@@ -136,7 +135,7 @@ public class AuthService {
         return new UserResponse(
                 user.getUserId(),
                 user.getEmail(),
-                user.getBaseCurrency(),
+                "RUB",
                 user.getStatus()
         );
     }

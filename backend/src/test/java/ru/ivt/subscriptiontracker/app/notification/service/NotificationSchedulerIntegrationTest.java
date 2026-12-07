@@ -43,7 +43,6 @@ class NotificationSchedulerIntegrationTest extends BaseApiTest {
         testUser = new User();
         testUser.setEmail("scheduler-test@example.com");
         testUser.setPasswordHash("hash");
-        testUser.setBaseCurrency("RUB");
         testUser.setStatus("ACTIVE");
         testUser.setTelegramChatId("123456789");
         testUser = userRepository.save(testUser);

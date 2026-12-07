@@ -79,7 +79,6 @@ public class VkAuthService {
     private User createUser(VkOAuthClient.VkProfile profile) {
         User user = new User();
         user.setEmail(resolveEmail(profile));
-        user.setBaseCurrency("RUB");
         user.setStatus("PENDING");
 
         User savedUser = userRepository.save(user);

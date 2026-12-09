@@ -8,6 +8,11 @@
 # PROMETHEUS_LISTEN_PORT задаёт порт, на котором слушает сам Prometheus. По умолчанию
 # 9090; на стенде часть портов зарезервирована платформой, поэтому порт выносится
 # в переменную — он должен совпадать с портом, указанным в Container App.
+#
+# PROMETHEUS_DATA_DIR задаёт каталог данных, по умолчанию /prometheus. На стенде в
+# него может быть примонтирована файловая система из Object Storage: если она не
+# доступна на запись, Prometheus падает с «permission denied» на queries.active,
+# поэтому каталог проверяется и при необходимости заменяется на /tmp/prometheus.
 set -eu
 
 url="${BACKEND_METRICS_URL:-http://backend:8080/metrics}"
@@ -30,6 +35,21 @@ if [ -z "$addr" ]; then
 fi
 
 listen_port="${PROMETHEUS_LISTEN_PORT:-9090}"
+data_dir="${PROMETHEUS_DATA_DIR:-/prometheus}"
+
+# Каталог данных должен быть доступен на запись: в примонтированной файловой
+# системе из Object Storage владелец обычно root, а процесс работает под 65534.
+# В этом случае лучше подняться с эфемерным хранилищем, чем упасть на старте.
+if ! mkdir -p "$data_dir" 2>/dev/null || [ ! -w "$data_dir" ]; then
+  if [ "$data_dir" = "/tmp/prometheus" ]; then
+    echo "Каталог данных $data_dir недоступен на запись" >&2
+    exit 1
+  fi
+  echo "Каталог данных $data_dir недоступен на запись (uid=$(id -u)) —" >&2
+  echo "использую /tmp/prometheus, история метрик не сохранится" >&2
+  data_dir=/tmp/prometheus
+  mkdir -p "$data_dir"
+fi
 
 config=/tmp/prometheus.yml
 sed \
@@ -41,6 +61,10 @@ sed \
 
 echo "Prometheus собирает метрики с ${scheme}://${addr}${path}"
 echo "Prometheus слушает порт ${listen_port}"
+echo "Prometheus хранит данные в ${data_dir}"
 
 # Флаг идёт до "$@", чтобы явный аргумент в CMD мог его переопределить.
-exec /bin/prometheus --config.file="$config" --web.listen-address=":${listen_port}" "$@"
+# Каталог данных ставится после "$@": он вычислен здесь и должен победить
+# значение из CMD, если каталог из образа оказался недоступен на запись.
+exec /bin/prometheus --config.file="$config" --web.listen-address=":${listen_port}" \
+  "$@" --storage.tsdb.path="$data_dir"

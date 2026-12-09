@@ -96,8 +96,11 @@ public class NotificationService {
         return subscriptionRepository.findByIdAndUser(subscriptionId, user).flatMap(subscription -> {
             LocalDate due = subscription.getNextPaymentDate();
             boolean active = SubscriptionStatus.ACTIVE.name().equals(subscription.getStatus());
-            boolean problem = SubscriptionStatus.UNPAID.name().equals(subscription.getStatus())
-                    || (active && due.isBefore(today));
+            boolean overdue = active && due.isBefore(today);
+            if (overdue) {
+                subscription.setStatus(SubscriptionStatus.UNPAID.name());
+            }
+            boolean problem = overdue || SubscriptionStatus.UNPAID.name().equals(subscription.getStatus());
             if (!problem && (!active || due.isAfter(until))) {
                 return Optional.empty();
             }

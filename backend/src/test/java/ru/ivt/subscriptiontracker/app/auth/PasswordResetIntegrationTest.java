@@ -160,9 +160,9 @@ class PasswordResetIntegrationTest extends BaseApiTest {
     void passwordlessVkUserReturns202AndSendsNothing() {
         String email = newEmail();
         jdbc.update("""
-                insert into users (email, base_currency, status, password_hash, token_version)
-                values (?, 'RUB', 'PENDING', null, 0)""", email);
-
+        insert into users (email, status, password_hash, token_version)
+        values (?, 'PENDING', null, 0)""", email);
+        
         assertEquals(202, forgot(email).statusCode());
         assertNoMail(email);
     }
@@ -232,5 +232,36 @@ class PasswordResetIntegrationTest extends BaseApiTest {
 
     private Response me(String jwt) {
         return given().header("Authorization", "Bearer " + jwt).get("/api/auth/me");
+    }
+
+    private Response validate(String token) {
+        return given().contentType(ContentType.JSON)
+                .body(Map.of("token", token))
+                .post("/api/auth/reset-password/validate");
+    }
+
+    @Test
+    void validateAcceptsFreshTokenWithoutConsumingIt() {
+        String email = newEmail();
+        register(email);
+        forgot(email);
+        String token = awaitTokens(email, 1).get(0);
+
+        assertEquals(204, validate(token).statusCode());
+        assertEquals(204, validate(token).statusCode());
+        assertEquals(204, reset(token, NEW_PASSWORD).statusCode());
+    }
+
+    @Test
+    void validateRejectsUnknownBlankAndUsedToken() {
+        assertEquals(400, validate("not-existing-token").statusCode());
+        assertEquals(400, validate("").statusCode());
+
+        String email = newEmail();
+        register(email);
+        forgot(email);
+        String token = awaitTokens(email, 1).get(0);
+        assertEquals(204, reset(token, NEW_PASSWORD).statusCode());
+        assertEquals(400, validate(token).statusCode());
     }
 }

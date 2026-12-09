@@ -73,6 +73,13 @@ public class PasswordResetService {
         log.info("Password reset token issued for userId={}", user.getUserId());
     }
 
+    @Transactional(readOnly = true)
+    public void validateToken(String rawToken) {
+        tokenRepository.findByTokenHash(hash(rawToken.trim()))
+                .filter(t -> t.isUsableAt(Instant.now()))
+                .orElseThrow(InvalidResetTokenException::new);
+    }
+    
     @Transactional
     public void resetPassword(String rawToken, String newPassword) {
         Instant now = Instant.now();

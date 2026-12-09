@@ -85,7 +85,11 @@ public class SubscriptionController {
         return ResponseEntity.ok(subscriptionService.confirmPayment(id));
     }
 
-    @Operation(summary = "Изменить статус подписки", description = "PAUSED соответствует статусу «Неактивна» и исключает подписку из активных данных дашборда.")
+    @Operation(summary = "Изменить статус подписки", description = """
+            PAUSED («Неактивна») и UNPAID («Не оплачена») исключают подписку из будущих расходов.
+            При переходе из UNPAID в ACTIVE следующая дата списания рассчитывается от текущего дня.
+            При возобновлении PAUSED сохраняется ближайшая дата по прежнему графику, начиная с текущего дня.
+            """)
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Статус подписки обновлён"),
             @ApiResponse(responseCode = "400", description = "Не указан или неверно задан статус"),

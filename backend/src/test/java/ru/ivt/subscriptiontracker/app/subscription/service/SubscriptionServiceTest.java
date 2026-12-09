@@ -107,6 +107,50 @@ class SubscriptionServiceTest {
     }
 
     @Nested
+    @DisplayName("updateStatus")
+    class UpdateStatus {
+        @BeforeEach
+        void authenticate() {
+            when(currentUserService.getEmail()).thenReturn("me@example.com");
+            when(userService.findByEmail("me@example.com")).thenReturn(currentUser);
+            when(subscriptionRepository.findByIdAndUser(10L, currentUser))
+                    .thenReturn(Optional.of(ownSubscription));
+            ownSubscription.setPeriod(PeriodType.WEEKLY);
+        }
+
+        @Test
+        void reactivatesUnpaidSubscriptionOnce() {
+            LocalDate today = LocalDate.now();
+            ownSubscription.setStatus("UNPAID");
+            ownSubscription.setNextPaymentDate(today.minusDays(2));
+
+            subscriptionService.updateStatus(10L, SubscriptionStatus.ACTIVE);
+            subscriptionService.updateStatus(10L, SubscriptionStatus.ACTIVE);
+
+            assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
+            assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.plusWeeks(1));
+            verify(notificationService).archivePaymentAlerts(currentUser, ownSubscription);
+        }
+
+        @Test
+        void resumesPausedSubscriptionOnItsOriginalSchedule() {
+            LocalDate today = LocalDate.now();
+            ownSubscription.setStatus("ACTIVE");
+            ownSubscription.setNextPaymentDate(today.minusDays(8));
+
+            subscriptionService.updateStatus(10L, SubscriptionStatus.PAUSED);
+            assertThat(ownSubscription.getStatus()).isEqualTo("PAUSED");
+            assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.minusDays(8));
+            verify(notificationService).pausePaymentAlerts(currentUser, ownSubscription);
+
+            subscriptionService.updateStatus(10L, SubscriptionStatus.ACTIVE);
+            assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
+            assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.plusDays(6));
+            verify(notificationService).resumePaymentReminders(currentUser, ownSubscription);
+        }
+    }
+
+    @Nested
     @DisplayName("confirmPayment")
     class ConfirmPayment {
 

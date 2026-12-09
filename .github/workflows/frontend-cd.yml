@@ -38,6 +38,15 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Verify VK client id is configured
+        env:
+          VK_CLIENT_ID: ${{ vars.VK_CLIENT_ID }}
+        run: |
+          if [ -z "$VK_CLIENT_ID" ]; then
+            echo "::error::Repository variable VK_CLIENT_ID is not set; the frontend would be built without VK login."
+            exit 1
+          fi
+
       - name: Build and push frontend image
         uses: docker/build-push-action@v6
         with:
@@ -47,6 +56,8 @@ jobs:
             NGINX_IMAGE=nginxinc/nginx-unprivileged:stable-alpine
             NGINX_CONFIG=nginx.production.conf
             NGINX_PORT=8081
+            VITE_VK_CLIENT_ID=${{ vars.VK_CLIENT_ID }}
+            VITE_VK_REDIRECT_URI=https://subscription-tracker-frontend.containerapps.ru/auth/vk/callback
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.event.workflow_run.head_sha }}

@@ -63,8 +63,21 @@ echo "Prometheus собирает метрики с ${scheme}://${addr}${path}"
 echo "Prometheus слушает порт ${listen_port}"
 echo "Prometheus хранит данные в ${data_dir}"
 
-# Флаг идёт до "$@", чтобы явный аргумент в CMD мог его переопределить.
-# Каталог данных ставится после "$@": он вычислен здесь и должен победить
-# значение из CMD, если каталог из образа оказался недоступен на запись.
+# Путь к данным задаётся здесь, поэтому такой же флаг из аргументов CMD
+# отбрасываем: Prometheus не принимает повтор флага
+# («flag 'storage.tsdb.path' cannot be repeated»).
+args_file=/tmp/prometheus.args
+: > "$args_file"
+for arg in "$@"; do
+  case "$arg" in
+    --storage.tsdb.path=*) ;;
+    *) printf '%s\n' "$arg" >> "$args_file" ;;
+  esac
+done
+set --
+while IFS= read -r arg; do
+  set -- "$@" "$arg"
+done < "$args_file"
+
 exec /bin/prometheus --config.file="$config" --web.listen-address=":${listen_port}" \
   "$@" --storage.tsdb.path="$data_dir"

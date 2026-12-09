@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
+import ru.ivt.subscriptiontracker.app.subscription.SubscriptionLimits;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
@@ -106,8 +107,15 @@ public class SubscriptionService {
             case YEARLY -> today.plusYears(1);
             case CUSTOM -> {
                 Integer periodDays = subscription.getPeriodDays();
-                if (periodDays == null || periodDays <= 0) {
-                    throw new IllegalArgumentException("Custom subscription requires a positive period in days");
+                if (periodDays == null
+                        || periodDays < SubscriptionLimits.MIN_PERIOD_DAYS
+                        || periodDays > SubscriptionLimits.MAX_PERIOD_DAYS) {
+                    throw new IllegalArgumentException(
+                            "Custom subscription requires a period between "
+                                    + SubscriptionLimits.MIN_PERIOD_DAYS
+                                    + " and "
+                                    + SubscriptionLimits.MAX_PERIOD_DAYS
+                                    + " days");
                 }
                 yield today.plusDays(periodDays);
             }

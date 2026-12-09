@@ -74,6 +74,7 @@ public class SecurityConfig {
                                 "/api/auth/vk",
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
+                                "/api/auth/reset-password/validate",
                                 "/health",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",

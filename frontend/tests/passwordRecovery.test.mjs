@@ -40,6 +40,8 @@ const render = (component, props, route = '/forgot-password') => renderToStaticM
 test('real pages enable API forms without reporting success or exposing the token', () => {
   const forgot = render(Page, { kind: 'forgot' });
   const reset = render(Page, { kind: 'reset' }, '/reset-password?token=unverified-example');
+  assert.match(reset, /Проверяем ссылку/);
+  assert.doesNotMatch(reset, /<input/);
   for (const html of [forgot, reset]) {
     assert.doesNotMatch(html, /Восстановление пароля пока недоступно/);
     assert.doesNotMatch(html, /type="submit"[^>]*disabled=""/);

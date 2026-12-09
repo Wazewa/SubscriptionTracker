@@ -8,13 +8,32 @@ import { useAuth } from '../auth/AuthProvider';
 function RecoveryRequest({ kind, search }: { kind: 'forgot' | 'reset'; search: string }) {
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const [status, setStatus] = useState<RecoveryStatus>(kind === 'reset' && !hasRecoveryToken(search) ? 'invalid' : 'idle');
+  const tokenPresent = hasRecoveryToken(search);
+  const [status, setStatus] = useState<RecoveryStatus>(kind === 'reset' ? tokenPresent ? 'checking' : 'invalid' : 'idle');
+  const [linkReady, setLinkReady] = useState(kind === 'forgot');
+  const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState('');
   const pending = useRef(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (kind !== 'reset' || !tokenPresent) return;
+    const active = new AbortController();
+    controller.current = active;
+    setLinkReady(false); setStatus('checking'); setMessage('');
+    const api = createRecoveryApi(import.meta.env.VITE_API_BASE_URL || '/api');
+    api.validateToken(new URLSearchParams(search).get('token') || '', active.signal).then(() => {
+      if (!active.signal.aborted) { setLinkReady(true); setStatus('idle'); }
+    }).catch(error => {
+      if (active.signal.aborted) return;
+      setMessage(error instanceof Error ? error.message : 'Не удалось проверить ссылку. Попробуйте позже.');
+      setStatus(error instanceof RecoveryApiError && error.invalidToken ? 'invalid' : 'check-error');
+    });
+    return () => active.abort();
+  }, [kind, search, tokenPresent, attempt]);
+
   async function submit(values: { email: string } | ResetPasswordValues) {
-    if (pending.current || status === 'invalid' || status === 'success') return;
+    if (!linkReady || pending.current || status === 'invalid' || status === 'success') return;
     pending.current = true;
     const active = new AbortController();
     controller.current = active;
@@ -32,11 +51,12 @@ function RecoveryRequest({ kind, search }: { kind: 'forgot' | 'reset'; search: s
       }
     } catch (error) {
       if (active.signal.aborted) return;
-      if (error instanceof RecoveryApiError && error.invalidToken) setStatus('invalid');
+      if (error instanceof RecoveryApiError && error.invalidToken) { setLinkReady(false); setStatus('invalid'); }
       else { setMessage(error instanceof Error ? error.message : 'Не удалось выполнить запрос. Попробуйте позже.'); setStatus('error'); }
     } finally { if (controller.current === active) pending.current = false; }
   }
-  return <PasswordRecoveryScreen kind={kind} status={status} errorMessage={message} onSubmit={values => void submit(values)} />;
+  return <PasswordRecoveryScreen kind={kind} status={status} errorMessage={message}
+    onRetryCheck={() => { setStatus('checking'); setAttempt(value => value + 1); }} onSubmit={values => void submit(values)} />;
 }
 
 export default function PasswordRecovery({ kind }: { kind: 'forgot' | 'reset' }) {

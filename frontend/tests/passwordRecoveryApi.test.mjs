@@ -49,9 +49,9 @@ after(async () => { await compiler.close(); window.close(); });
 const { default: Page } = await compiler.ssrLoadModule('/src/pages/PasswordRecovery.tsx');
 const { AuthProvider } = await compiler.ssrLoadModule('/src/auth/AuthProvider.tsx');
 function Login() { return h('p', null, useLocation().state?.notice || 'Вход'); }
-async function mount(t, route, respond) {
+async function mount(t, route, respond, validate = () => new Response(null, { status: 204 })) {
   const calls = []; window.sessionStorage.clear();
-  t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push({ url, options }); return respond(url, options); });
+  t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push({ url, options }); return url.endsWith('/reset-password/validate') ? validate(url, options) : respond(url, options); });
   const router = createMemoryRouter([{ element: h(AuthProvider, null, h(Outlet)), children: [
     { path: '/forgot-password', element: h(Page, { kind: 'forgot' }) },
     { path: '/reset-password', element: h(Page, { kind: 'reset' }) },
@@ -90,9 +90,10 @@ test('recovery server error keeps email and permits deliberate retry', async t =
 });
 test('reset token is checked on submit; invalid link becomes terminal without showing secrets', async t => {
   const { calls } = await mount(t, '/reset-password?token=unverified-token', () => Response.json({ message: 'Reset token is invalid or expired' }, { status: 400 }));
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('/reset-password/validate'));
   await passwords(); await submit();
-  assert.equal(calls.length, 1); assert.equal(document.querySelector('form'), null);
+  assert.equal(calls.length, 2); assert.equal(document.querySelector('form'), null);
   assert.match(document.body.textContent, /Ссылка для восстановления пароля недействительна/);
   assert.doesNotMatch(document.body.innerHTML, /unverified-token|ExamplePassword123/);
 });
@@ -112,7 +113,7 @@ test('confirmed 204 redirects to login without token or password and clears only
   assert.deepEqual(router.state.location.state, { notice: 'Пароль изменён. Войдите с новым паролем.' });
   assert.equal(window.sessionStorage.getItem('subscription-tracker.token'), null);
   assert.equal(window.sessionStorage.getItem('unrelated'), 'keep');
-  assert.equal('confirmNewPassword' in JSON.parse(calls[0].options.body), false);
+  assert.equal('confirmNewPassword' in JSON.parse(calls.find(call => call.url.endsWith('/reset-password')).options.body), false);
 });
 test('missing or duplicate token sends nothing; leaving in-flight recovery aborts without redirect', async t => {
   const { calls, router } = await mount(t, '/reset-password?token=a&token=b', () => new Response(null, { status: 204 }));
@@ -126,4 +127,57 @@ test('missing or duplicate token sends nothing; leaving in-flight recovery abort
   await act(() => deferred.resolve(new Response(null, { status: 202 })));
   assert.equal(router.state.location.pathname, '/login');
   assert.doesNotMatch(document.body.textContent, /Проверьте почту/);
+});
+
+test('preflight sends token only and hides password fields until 204', async t => {
+  const deferred = Promise.withResolvers();
+  const { calls } = await mount(t, '/reset-password?token=verified-later', () => { throw new Error('No reset request'); }, () => deferred.promise);
+  assert.equal(document.querySelector('input[type="password"]'), null);
+  assert.match(document.body.textContent, /Проверяем ссылку/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].options.body), { token: 'verified-later' });
+  assert.equal(calls[0].options.headers.Authorization, undefined);
+  await act(() => deferred.resolve(new Response(null, { status: 204 })));
+  assert.equal(document.querySelectorAll('input[type="password"]').length, 2);
+  assert.equal(calls.length, 1);
+});
+test('invalid preflight stops before password entry', async t => {
+  const { calls } = await mount(t, '/reset-password?token=bad', () => { throw new Error('No reset request'); }, () => new Response(null, { status: 400 }));
+  assert.equal(document.querySelector('form'), null);
+  assert.match(document.body.textContent, /Ссылка для восстановления пароля недействительна/);
+  assert.equal(calls.length, 1);
+});
+for (const code of [429, 503]) {
+  test('preflight ' + code + ' stays closed and retries only after user action', async t => {
+    let count = 0;
+    const { calls } = await mount(t, '/reset-password?token=retry', () => { throw new Error('No reset request'); },
+      () => new Response(null, { status: ++count === 1 ? code : 204 }));
+    assert.equal(document.querySelector('form'), null);
+    assert.ok(document.querySelector('[role="alert"]'));
+    assert.doesNotMatch(document.body.textContent, /Ссылка для восстановления пароля недействительна/);
+    const button = [...document.querySelectorAll('button')].find(item => item.textContent === 'Повторить проверку');
+    await act(() => button.click());
+    assert.equal(document.querySelectorAll('input[type="password"]').length, 2);
+    assert.equal(calls.length, 2);
+  });
+}
+test('stale validation cannot unlock another token and unmounted validation is aborted', async t => {
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  let count = 0;
+  const { calls, router } = await mount(t, '/reset-password?token=first', () => { throw new Error('No reset request'); }, () => ++count === 1 ? first.promise : second.promise);
+  await act(() => router.navigate('/reset-password?token=second'));
+  assert.ok(calls[0].options.signal.aborted);
+  await act(() => first.resolve(new Response(null, { status: 204 })));
+  assert.equal(document.querySelector('form'), null);
+  await act(() => router.navigate('/login'));
+  assert.ok(calls[1].options.signal.aborted);
+  await act(() => second.resolve(new Response(null, { status: 204 })));
+  assert.equal(router.state.location.pathname, '/login');
+});
+test('preflight adapter rejects non-contract success and server errors without leaking token', async () => {
+  for (const status of [200, 202, 500]) {
+    await assert.rejects(createRecoveryApi('/api', async () => new Response(null, { status })).validateToken('private-token'),
+      e => !e.message.includes('private-token'));
+  }
+  await assert.rejects(createRecoveryApi('/api', async () => { throw new Error('secret'); }).validateToken('private-token'), /Не удалось проверить ссылку/);
 });

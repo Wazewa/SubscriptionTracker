@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { HttpError } from '../api/client';
 import { createInboxApi, type PaymentCandidate } from './api';
+import { SUBSCRIPTIONS_CHANGED } from '../subscriptions/events';
 import type { InboxNotification } from './inboxModel';
 
 type InboxResult = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: InboxNotification[] };
@@ -12,6 +13,11 @@ export function useInbox(enabled: boolean, open: boolean) {
   const [paymentState, setPaymentState] = useState<{ kind: 'loading' | 'error' | 'ready'; items: PaymentCandidate[] }>({ kind: 'loading', items: [] });
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision(value => value + 1), []);
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener(SUBSCRIPTIONS_CHANGED, reload);
+    return () => window.removeEventListener(SUBSCRIPTIONS_CHANGED, reload);
+  }, [enabled, reload]);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();

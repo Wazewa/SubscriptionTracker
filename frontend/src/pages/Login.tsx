@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { demoReturnTarget } from '../auth/demoReturnTarget';
 import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
 import DemoEntry from '../components/DemoEntry';
+import PasswordInput from '../components/PasswordInput';
 import { prepareVkLogin, vkConfig, VkLoginError } from '../auth/vk';
 
 import mailIcon from "../assets/icons/mail.svg";
@@ -17,7 +18,6 @@ export default function Login() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [vkPending, setVkPending] = useState(false);
-  const [passwordVisible, setPasswordVisible] = useState(false);
   const [hasInput, setHasInput] = useState(false);
   const { confirmLeave, setDirty } = useLeaveGuard();
   useUnsavedChanges(hasInput);
@@ -105,45 +105,27 @@ export default function Login() {
               Пароль
             </label>
 
-            <div className="relative flex h-[37px] items-center gap-[14px] rounded-[14px] border-2 border-[#285d25] py-0 pl-3 pr-11 focus-within:ring-2 focus-within:ring-[#3ba273]/30">
-              <img src={lock1Icon} alt="" className="h-6 w-6 shrink-0" />
-
-              <input
-                id="password"
-                name="password"
-                required
-                minLength={8}
-                autoComplete="current-password"
-                disabled={pending}
-                type={passwordVisible ? 'text' : 'password'}
-                placeholder="Введите пароль"
-                className="login-password-input min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-sm font-bold shadow-none outline-none placeholder:text-[#858b85]"
-              />
-              <button
-                type="button"
-                aria-label={passwordVisible ? 'Скрыть пароль' : 'Показать пароль'}
-                aria-controls="password"
-                aria-pressed={passwordVisible}
-                disabled={pending}
-                onClick={() => setPasswordVisible(visible => !visible)}
-                className="absolute inset-y-0 right-2 my-auto flex h-7 w-7 items-center justify-center rounded-full text-[#285d25] hover:bg-[#f0f7ef] focus-visible:outline-2 focus-visible:outline-[#285d25] disabled:opacity-50"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                  <circle cx="12" cy="12" r="3" />
-                  {passwordVisible && <path d="m3 3 18 18" />}
-                </svg>
-              </button>
-            </div>
+            <PasswordInput
+              id="password"
+              name="password"
+              required
+              minLength={8}
+              autoComplete="current-password"
+              disabled={pending}
+              placeholder="Введите пароль"
+              wrapperClassName="flex h-[37px] items-center gap-[14px] rounded-[14px] border-2 border-[#285d25] py-0 pl-3 pr-11 focus-within:ring-2 focus-within:ring-[#3ba273]/30"
+              leadingIcon={<img src={lock1Icon} alt="" className="h-6 w-6 shrink-0" />}
+              className="flex-1 appearance-none border-0 bg-transparent p-0 text-sm font-bold shadow-none outline-none placeholder:text-[#858b85]"
+            />
             <div className="text-right">
-              <Link to="/forgot-password" className="inline-block min-h-8 py-1.5 text-sm font-bold text-[#285d25] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25]">Забыли пароль?</Link>
+              <Link to="/forgot-password" className="inline-block min-h-8 py-1.5 text-sm font-bold text-[#285d25] transition-colors hover:underline active:text-[#214d1f] focus-visible:underline focus-visible:outline-hidden motion-reduce:transition-none">Забыли пароль?</Link>
             </div>
           </div>
 
           <button
             type="submit"
             disabled={pending}
-            className="font-unbounded !mt-0 flex min-h-[38px] w-full items-center justify-center rounded-full bg-[#3ba273] px-3 py-1 text-[18px] font-bold text-white hover:bg-[#318c62] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="auth-action-feedback font-unbounded !mt-0 flex min-h-[38px] w-full items-center justify-center rounded-full bg-[#3ba273] px-3 py-1 text-[18px] font-bold text-white enabled:hover:bg-[#318c62] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {pending && !vkPending ? 'Входим…' : 'Войти'}
           </button>
@@ -153,14 +135,14 @@ export default function Login() {
           <span className="h-px flex-1 bg-[#3ba273]" /><span className="px-0.5">или</span><span className="h-px flex-1 bg-[#3ba273]" />
         </div>
         <button type="button" onClick={() => confirmLeave(handleVkLogin)} disabled={pending} aria-busy={vkPending}
-          className="font-unbounded flex min-h-[38px] w-full items-center justify-center rounded-full border-2 border-[#285d25] bg-white px-3 py-1 text-[17px] font-bold text-[#216b43] transition-colors hover:bg-[#f0f7ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285d25] disabled:cursor-not-allowed disabled:opacity-50">
+          className="auth-action-feedback font-unbounded flex min-h-[38px] w-full items-center justify-center rounded-full border-2 border-[#285d25] bg-white px-3 py-1 text-[17px] font-bold text-[#216b43] enabled:hover:bg-[#f0f7ef] disabled:cursor-not-allowed disabled:opacity-50">
           {vkPending ? 'Открываем ВК…' : 'Войти через ВК'}
         </button>
       <p className="mb-0 mt-[20px] text-center text-[14px] font-bold text-[#123d12]">
         Нет аккаунта?{" "}
         <Link
           to="/register"
-          className="font-bold text-[#3ba273] hover:underline"
+          className="font-bold text-[#3ba273] transition-colors hover:underline active:text-[#318b62] focus-visible:underline focus-visible:outline-hidden motion-reduce:transition-none"
         >
           Зарегистрироваться
         </Link>

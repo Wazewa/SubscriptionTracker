@@ -5,6 +5,7 @@ import { createAuthApi } from '../auth/api';
 import { validatePasswordChange, type PasswordValues } from '../auth/password';
 import { useApiAction } from '../api/useApiAction';
 import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
+import PasswordInput from '../components/PasswordInput';
 import mailIcon from '../assets/icons/mail.svg';
 
 const empty: PasswordValues = { currentPassword: '', newPassword: '', confirmNewPassword: '' };
@@ -38,13 +39,13 @@ export default function Settings() {
         <fieldset disabled={pending || user?.isDemo} className="space-y-4">
           {(Object.keys(labels) as (keyof PasswordValues)[]).map((field) => <div key={field}>
             <label htmlFor={field} className="mb-2 block text-lg text-[#285d25]">{labels[field]}</label>
-            <input id={field} type="password" autoComplete={field === 'currentPassword' ? 'current-password' : 'new-password'} value={values[field]}
+            <PasswordInput id={field} autoComplete={field === 'currentPassword' ? 'current-password' : 'new-password'} value={values[field]}
               onChange={(event) => { setValues((current) => ({ ...current, [field]: event.target.value })); setErrors((current) => ({ ...current, [field]: undefined })); }}
               aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `${field}-error` : undefined}
-              className="w-full rounded-2xl border-2 border-[#285d25] px-3 py-2 text-sm disabled:opacity-50" />
+              className="block w-full rounded-2xl border-2 border-[#285d25] py-2 pl-3 pr-11 text-sm disabled:opacity-50" />
             {errors[field] && <p id={`${field}-error`} role="alert" className="mt-1 text-sm text-red-700">{errors[field]}</p>}
           </div>)}
-          <button type="submit" className="font-unbounded w-full rounded-full bg-[#3ba273] px-4 py-3 text-white disabled:opacity-50">{pending ? 'Сохраняем…' : 'Изменить пароль'}</button>
+          <button type="submit" className="auth-action-feedback font-unbounded w-full rounded-full bg-[#3ba273] px-4 py-3 text-white enabled:hover:bg-[#257c4e] disabled:opacity-50">{pending ? 'Сохраняем…' : 'Изменить пароль'}</button>
         </fieldset>
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       </form>

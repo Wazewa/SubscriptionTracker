@@ -2,9 +2,25 @@
 
 @import "tailwindcss";
 
+@utility auth-action-feedback {
+  @apply transition motion-reduce:transition-none;
+
+  &:not(:disabled):is(:active, :focus-visible) {
+    @apply ring-2 ring-[#389f6b] ring-offset-2;
+  }
+
+  &:not(:disabled):active {
+    @apply ring-[#285d25];
+  }
+
+  &:focus-visible {
+    @apply outline-hidden;
+  }
+}
+
 /* Use one persistent visibility button instead of the browser's focus-dependent one. */
-.login-password-input::-ms-reveal,
-.login-password-input::-ms-clear {
+.password-input::-ms-reveal,
+.password-input::-ms-clear {
   display: none;
 }
 

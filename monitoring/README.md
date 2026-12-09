@@ -43,20 +43,27 @@ monitoring/
 | Приложение | Переменная            | Значение по умолчанию          | Назначение                                        |
 | ---------- | --------------------- | ------------------------------ | ------------------------------------------------- |
 | Prometheus | `BACKEND_METRICS_URL` | `http://backend:8080/metrics`  | адрес, с которого собираются метрики приложения   |
+| Prometheus | `PROMETHEUS_LISTEN_PORT` | `9090`                     | порт, на котором слушает Prometheus               |
 | Grafana    | `PROMETHEUS_URL`      | `http://prometheus:9090`       | адрес Prometheus, к которому обращается Grafana    |
 | Grafana    | `GF_SECURITY_ADMIN_PASSWORD` | `admin`                 | пароль администратора                             |
 | Grafana    | `GF_USERS_ALLOW_SIGN_UP`     | `false`                 | запрет самостоятельной регистрации                |
 
 Адрес backend на стенде — публичный адрес приложения
 (`Container Apps → Container Service → <приложение> → Публичные адреса`),
-например `https://subscriptions-backend-xxxx.apps.cloud.ru`, тогда
-`BACKEND_METRICS_URL=https://subscriptions-backend-xxxx.apps.cloud.ru/metrics`.
+например `https://subscriptiontracker-backend.containerapps.ru`, тогда
+`BACKEND_METRICS_URL=https://subscriptiontracker-backend.containerapps.ru/metrics`.
+
+`PROMETHEUS_LISTEN_PORT` нужен потому, что часть портов в Container Apps
+зарезервирована платформой: `9090` создать не даёт («Порт зарезервирован
+сервисом»). В этом случае порт задаётся переменной, например `19090`, и тот же
+номер указывается в поле «Порт контейнера» Container App. Для Grafana аналогичную
+роль играет штатная `GF_SERVER_HTTP_PORT` — код менять не нужно.
 
 ### Порядок развёртывания
 
 1. **Prometheus.** Создать Container App `subscriptions-prometheus`:
    - образ `subscription-tracker.cr.cloud.ru/subscription-tracker-prometheus:latest`;
-   - порт `9090`, публичный адрес включён;
+   - порт — значение `PROMETHEUS_LISTEN_PORT` (`19090`, если `9090` зарезервирован), публичный адрес включён;
    - переменная `BACKEND_METRICS_URL` — публичный адрес backend с путём `/metrics`;
    - Auto Deployment с отслеживанием тега `latest`;
    - минимум один экземпляр: Prometheus должен работать постоянно, иначе в
@@ -64,7 +71,7 @@ monitoring/
 
 2. **Grafana.** Создать Container App `subscriptions-grafana`:
    - образ `subscription-tracker.cr.cloud.ru/subscription-tracker-grafana:latest`;
-   - порт `3000`, публичный адрес включён;
+   - порт `3000` (или значение `GF_SERVER_HTTP_PORT`, если порт зарезервирован), публичный адрес включён;
    - переменная `PROMETHEUS_URL` — публичный адрес Prometheus;
    - `GF_SECURITY_ADMIN_PASSWORD` — свой пароль администратора;
    - Auto Deployment с отслеживанием тега `latest`.

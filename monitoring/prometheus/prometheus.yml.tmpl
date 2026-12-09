@@ -1,0 +1,22 @@
+# Шаблон конфигурации для стенда: значения ${...} подставляет entrypoint.sh
+# из BACKEND_METRICS_URL. Синхронизировать с prometheus.yml (отличается только цель).
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: backend
+    scheme: ${BACKEND_SCHEME}
+    metrics_path: ${BACKEND_METRICS_PATH}
+    scrape_timeout: 10s
+    static_configs:
+      - targets:
+          - ${BACKEND_ADDR}
+        labels:
+          app: subscriptiontracker
+
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090

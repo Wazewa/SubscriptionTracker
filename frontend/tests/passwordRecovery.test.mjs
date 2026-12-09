@@ -76,6 +76,11 @@ test('reset visibility controls preserve both values and the validation and subm
     createElement(Screen, { kind: 'reset', status: 'idle', onSubmit }))));
   const newPassword = document.querySelector('#newPassword');
   const confirmation = document.querySelector('#confirmNewPassword');
+  const toggles = [...document.querySelectorAll('button[aria-controls]')];
+  const buttonNames = () => toggles.map(button => button.getAttribute('aria-label'));
+  const hiddenNames = ['Показать новый пароль', 'Показать подтверждение пароля'];
+  assert.deepEqual(toggles.map(button => button.getAttribute('aria-controls')), [newPassword.id, confirmation.id]);
+  assert.deepEqual(buttonNames(), hiddenNames);
   const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
   const change = (field, value) => act(() => {
     setValue.call(field, value);
@@ -83,19 +88,21 @@ test('reset visibility controls preserve both values and the validation and subm
   });
   await change(newPassword, 'example-new-password');
   await change(confirmation, 'different-password');
-  for (const [field, other, value] of [
-    [newPassword, confirmation, 'example-new-password'],
-    [confirmation, newPassword, 'different-password'],
+  for (const [field, other, value, visibleNames] of [
+    [newPassword, confirmation, 'example-new-password', ['Скрыть новый пароль', hiddenNames[1]]],
+    [confirmation, newPassword, 'different-password', [hiddenNames[0], 'Скрыть подтверждение пароля']],
   ]) {
     const toggle = document.querySelector(`button[aria-controls="${field.id}"]`);
     assert.equal(field.type, 'password');
     await act(() => toggle.click());
+    assert.deepEqual(buttonNames(), visibleNames);
     assert.equal(toggle.getAttribute('aria-pressed'), 'true');
     assert.equal(field.type, 'text');
     assert.equal(other.type, 'password');
     assert.equal(field.value, value);
     assert.equal(document.getElementById(field.id), field);
     await act(() => toggle.click());
+    assert.deepEqual(buttonNames(), hiddenNames);
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
     assert.equal(field.type, 'password');
     assert.equal(field.value, value);

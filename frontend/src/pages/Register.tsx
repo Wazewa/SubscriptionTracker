@@ -148,6 +148,7 @@ export default function Register() {
             <PasswordInput
               id="repeatPassword"
               name="repeatPassword"
+              visibilityLabel="подтверждение пароля"
               autoComplete="new-password"
               required
               minLength={8}

@@ -166,18 +166,26 @@ test('registration link respects typed, cleared and checkbox-only drafts', async
   assert.equal(router.state.location.pathname, '/login');
 });
 
-for (const [path, ids] of [
-  ['/login', ['password']],
-  ['/register', ['password', 'repeatPassword']],
-  ['/settings', ['currentPassword', 'newPassword', 'confirmNewPassword']],
+for (const [path, labels] of [
+  ['/login', { password: 'пароль' }],
+  ['/register', { password: 'пароль', repeatPassword: 'подтверждение пароля' }],
+  ['/settings', {
+    currentPassword: 'текущий пароль',
+    newPassword: 'новый пароль',
+    confirmNewPassword: 'подтверждение нового пароля',
+  }],
 ]) {
-  test(`${path} toggles each password independently without changing the form data`, async t => {
+  test(`${path} has distinct visibility labels and toggles each password without changing the form data`, async t => {
     await mount(t, path);
     const form = document.querySelector('form');
     const submitted = t.mock.fn(event => event.preventDefault());
     form.addEventListener('submit', submitted);
     const buttons = [...form.querySelectorAll('button[aria-controls]')];
+    const ids = Object.keys(labels);
+    const buttonNames = () => buttons.map(button => button.getAttribute('aria-label'));
+    const hiddenNames = ids.map(id => `Показать ${labels[id]}`);
     assert.deepEqual(buttons.map(button => button.getAttribute('aria-controls')), ids);
+    assert.deepEqual(buttonNames(), hiddenNames);
 
     await act(() => buttons[0].click());
     assert.equal(unloadBlocked(), false);
@@ -189,18 +197,18 @@ for (const [path, ids] of [
       const field = document.getElementById(id);
       const button = buttons[index];
       assert.equal(field.type, 'password');
-      assert.equal(button.getAttribute('aria-label'), 'Показать пароль');
       assert.equal(button.getAttribute('aria-pressed'), 'false');
       assert.equal(button.querySelectorAll('svg path').length, 1);
       await act(() => button.click());
       assert.equal(document.getElementById(id), field);
       assert.equal(field.type, 'text');
       assert.equal(field.value, `example-${id}`);
-      assert.equal(button.getAttribute('aria-label'), 'Скрыть пароль');
+      assert.deepEqual(buttonNames(), ids.map(other => `${other === id ? 'Скрыть' : 'Показать'} ${labels[other]}`));
       assert.equal(button.getAttribute('aria-pressed'), 'true');
       assert.equal(button.querySelectorAll('svg path').length, 2);
       assert.deepEqual(ids.filter(other => document.getElementById(other).type === 'text'), [id]);
       await act(() => button.click());
+      assert.deepEqual(buttonNames(), hiddenNames);
       assert.equal(field.type, 'password');
       assert.equal(field.value, `example-${id}`);
     }

@@ -24,7 +24,7 @@ export default function ConsentDialog({ open, onClose }: { open: boolean; onClos
         <p>Это макет интерфейса, а не действующий документ согласия. До запуска регистрации команда должна предоставить отдельный согласованный текст и его версию.</p>
         <p>Сейчас данные формы не отправляются на сервер. Отметка в макете не фиксируется как юридическое согласие.</p>
       </div>}
-      <button type="button" onClick={onClose} className="mt-6 rounded-full bg-[#2e9b62] px-6 py-3 text-sm text-white hover:bg-[#257c4e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700">Закрыть</button>
+      <button type="button" onClick={onClose} className="auth-action-feedback mt-6 rounded-full bg-[#2e9b62] px-6 py-3 text-sm text-white hover:bg-[#257c4e]">Закрыть</button>
     </dialog>
   );
 }

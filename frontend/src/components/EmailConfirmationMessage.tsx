@@ -4,6 +4,6 @@ export default function EmailConfirmationMessage({ preview, onBack }: { preview:
     <h2 id="check-email-title" className="font-unbounded text-2xl">Подтвердите почту</h2>
     <p role="status" className="mt-5 text-sm leading-relaxed">Проверьте указанный при регистрации email и перейдите по ссылке в письме, чтобы подтвердить почту.</p>
     <p className="mt-3 text-sm text-[#687468]">Если письма нет, проверьте папку «Спам».</p>
-    <button type="button" onClick={onBack} className="mt-6 rounded-full border border-[#285d25] px-5 py-3 text-sm hover:bg-[#f5f6f2] focus-visible:outline-2 focus-visible:outline-green-700">Вернуться к регистрации</button>
+    <button type="button" onClick={onBack} className="auth-action-feedback mt-6 rounded-full border border-[#285d25] px-5 py-3 text-sm hover:bg-[#f5f6f2]">Вернуться к регистрации</button>
   </section>;
 }

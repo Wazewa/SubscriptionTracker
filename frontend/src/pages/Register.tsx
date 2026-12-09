@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
 import ConsentDialog from '../components/ConsentDialog';
 import EmailConfirmationMessage from '../components/EmailConfirmationMessage';
+import PasswordInput from '../components/PasswordInput';
 import { consentDocument } from '../registration/consentDocument';
 
 import mailIcon from "../assets/icons/mail.svg";
@@ -122,24 +123,17 @@ export default function Register() {
               Пароль
             </label>
 
-            <div className="flex h-[43px] items-center gap-4 rounded-[16px] border-2 border-[#285d25] px-3">
-              <img
-                src={lock1Icon}
-                alt=""
-                className="h-6 w-6 shrink-0 object-contain"
-              />
-
-              <input
-                id="password"
-                name="password"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                type="password"
-                placeholder="Придумайте пароль"
-                className="w-full bg-transparent text-sm font-bold text-[#183d20] outline-none placeholder:text-[#858b85]"
-              />
-            </div>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              placeholder="Придумайте пароль"
+              wrapperClassName="flex h-[43px] items-center gap-4 rounded-[16px] border-2 border-[#285d25] pl-3 pr-11"
+              leadingIcon={<img src={lock1Icon} alt="" className="h-6 w-6 shrink-0 object-contain" />}
+              className="flex-1 bg-transparent text-sm font-bold text-[#183d20] outline-none placeholder:text-[#858b85]"
+            />
           </div>
 
           {/* Repeat password */}
@@ -151,31 +145,25 @@ export default function Register() {
               Повторите пароль
             </label>
 
-            <div className="flex h-[43px] items-center gap-4 rounded-[16px] border-2 border-[#285d25] px-3">
-              <img
-                src={lock2Icon}
-                alt=""
-                className="h-6 w-6 shrink-0 object-contain"
-              />
-
-              <input
-                id="repeatPassword"
-                name="repeatPassword"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                type="password"
-                placeholder="Повторите пароль"
-                className="w-full bg-transparent text-sm font-bold text-[#183d20] outline-none placeholder:text-[#858b85]"
-              />
-            </div>
+            <PasswordInput
+              id="repeatPassword"
+              name="repeatPassword"
+              visibilityLabel="подтверждение пароля"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              placeholder="Повторите пароль"
+              wrapperClassName="flex h-[43px] items-center gap-4 rounded-[16px] border-2 border-[#285d25] pl-3 pr-11"
+              leadingIcon={<img src={lock2Icon} alt="" className="h-6 w-6 shrink-0 object-contain" />}
+              className="flex-1 bg-transparent text-sm font-bold text-[#183d20] outline-none placeholder:text-[#858b85]"
+            />
           </div>
 
           <div className="pt-3">
             <div className="flex items-start gap-3 text-sm leading-relaxed text-[#183d20]">
               <input id="personal-data-consent" name="personalDataConsent" type="checkbox" checked={consent} disabled={!canAgree} onChange={(event) => { setConsent(event.target.checked); if (event.target.checked) setConsentError(''); setFormMessage(''); }} aria-invalid={Boolean(consentError)} aria-describedby={consentError ? 'consent-error consent-note' : 'consent-note'} className="mt-1 h-5 w-5 shrink-0 accent-[#2e9b62] focus-visible:outline-2 focus-visible:outline-green-700" />
               <div><label htmlFor="personal-data-consent">Я согласен на обработку персональных данных.</label>{' '}
-                <button type="button" aria-haspopup="dialog" onClick={() => setConsentOpen(true)} className="rounded text-[#285d25] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-green-700">Текст согласия</button>
+                <button type="button" aria-haspopup="dialog" onClick={() => setConsentOpen(true)} className="auth-action-feedback rounded text-[#285d25] underline underline-offset-2">Текст согласия</button>
               </div>
             </div>
             <p id="consent-note" className="mt-2 text-xs leading-relaxed text-[#687468]">{consentDocument.approved ? `Версия текста согласия: ${consentDocument.version}.` : 'Макет: текст согласия добавлен как черновик и находится на согласовании. Реальная регистрация недоступна.'}</p>
@@ -187,7 +175,7 @@ export default function Register() {
             type="submit"
             disabled={!canAgree || pending}
             aria-describedby="registration-unavailable consent-note"
-            className="font-unbounded mt-1 min-h-11 w-full break-words rounded-full bg-[#3ba273] px-2 py-[9px] text-sm font-bold text-white transition-colors hover:bg-[#318b62] active:bg-[#287650] disabled:opacity-50 disabled:cursor-not-allowed sm:text-[17px]"
+            className="auth-action-feedback font-unbounded mt-1 min-h-11 w-full break-words rounded-full bg-[#3ba273] px-2 py-[9px] text-sm font-bold text-white enabled:hover:bg-[#318b62] enabled:active:bg-[#287650] disabled:opacity-50 disabled:cursor-not-allowed sm:text-[17px]"
           >
             {pending ? 'Создаём аккаунт…' : 'Зарегистрироваться'}
           </button>
@@ -196,14 +184,14 @@ export default function Register() {
         Уже есть аккаунт?{" "}
         <Link
           to="/login"
-          className="font-bold text-[#3ba273] hover:underline"
+          className="font-bold text-[#3ba273] transition-colors hover:underline active:text-[#318b62] focus-visible:underline focus-visible:outline-hidden motion-reduce:transition-none"
         >
           Войти
         </Link>
       </p>
       <p id="registration-unavailable" className="mt-4 text-center text-sm text-[#687468]">{consentDocument.approved ? 'Отправка письма подтверждения пока не подключена.' : 'API подключён. Создание аккаунта недоступно до утверждения текста согласия.'}</p>
       </section>
-      {import.meta.env.DEV && <button type="button" onClick={() => confirmLeave(() => { setHasInput(false); setPreviewEmail(true); })} className="mt-3 rounded-lg border border-[#cbdcc7] px-4 py-2 text-xs text-[#45643b] hover:bg-white focus-visible:outline-2 focus-visible:outline-green-700">Предпросмотр сообщения о почте (без отправки)</button>}
+      {import.meta.env.DEV && <button type="button" onClick={() => confirmLeave(() => { setHasInput(false); setPreviewEmail(true); })} className="auth-action-feedback mt-3 rounded-lg border border-[#cbdcc7] px-4 py-2 text-xs text-[#45643b] hover:bg-white">Предпросмотр сообщения о почте (без отправки)</button>}
       <ConsentDialog open={consentOpen} onClose={() => setConsentOpen(false)} />
     </main>
   );

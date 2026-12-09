@@ -21,6 +21,7 @@ const { UnsavedChangesProvider } = await compiler.ssrLoadModule('/src/components
 const { AuthProvider } = await compiler.ssrLoadModule('/src/auth/AuthProvider.tsx');
 const { ToastProvider } = await compiler.ssrLoadModule('/src/notifications/ToastProvider.tsx');
 const { default: Editor } = await compiler.ssrLoadModule('/src/components/SubscriptionEditor.tsx');
+const { default: Login } = await compiler.ssrLoadModule('/src/pages/Login.tsx');
 const { default: Register } = await compiler.ssrLoadModule('/src/pages/Register.tsx');
 const { default: Settings } = await compiler.ssrLoadModule('/src/pages/Settings.tsx');
 const { default: LogoutButton } = await compiler.ssrLoadModule('/src/components/LogoutButton.tsx');
@@ -39,7 +40,7 @@ async function mount(t, path, save = () => Response.json(dto), list = () => Resp
   const router = createMemoryRouter([{ element: h(AuthProvider, null, h(ToastProvider, null,
     h(UnsavedChangesProvider, null, h(Outlet)))), children: [
     { path: '/new', element: h(Editor) }, { path: '/edit', element: h(Editor, { id: '1' }) },
-    { path: '/register', element: h(Register) }, { path: '/login', element: 'Вход' },
+    { path: '/register', element: h(Register) }, { path: '/login', element: h(Login) },
     { path: '/settings', element: h('main', null, h(LogoutButton), h(Settings)) },
     { path: '/subscriptions', element: 'Список' },
   ] }], { initialEntries: ['/subscriptions', path] });
@@ -164,6 +165,61 @@ test('registration link respects typed, cleared and checkbox-only drafts', async
   await click('Уйти');
   assert.equal(router.state.location.pathname, '/login');
 });
+
+for (const [path, labels] of [
+  ['/login', { password: 'пароль' }],
+  ['/register', { password: 'пароль', repeatPassword: 'подтверждение пароля' }],
+  ['/settings', {
+    currentPassword: 'текущий пароль',
+    newPassword: 'новый пароль',
+    confirmNewPassword: 'подтверждение нового пароля',
+  }],
+]) {
+  test(`${path} has distinct visibility labels and toggles each password without changing the form data`, async t => {
+    await mount(t, path);
+    const form = document.querySelector('form');
+    const submitted = t.mock.fn(event => event.preventDefault());
+    form.addEventListener('submit', submitted);
+    const buttons = [...form.querySelectorAll('button[aria-controls]')];
+    const ids = Object.keys(labels);
+    const buttonNames = () => buttons.map(button => button.getAttribute('aria-label'));
+    const hiddenNames = ids.map(id => `Показать ${labels[id]}`);
+    assert.deepEqual(buttons.map(button => button.getAttribute('aria-controls')), ids);
+    assert.deepEqual(buttonNames(), hiddenNames);
+
+    await act(() => buttons[0].click());
+    assert.equal(unloadBlocked(), false);
+    await act(() => buttons[0].click());
+
+    for (const id of ids) await change(`#${id}`, `example-${id}`);
+    const initialData = [...new FormData(form)];
+    for (const [index, id] of ids.entries()) {
+      const field = document.getElementById(id);
+      const button = buttons[index];
+      assert.equal(field.type, 'password');
+      assert.equal(button.getAttribute('aria-pressed'), 'false');
+      assert.equal(button.querySelectorAll('svg path').length, 1);
+      await act(() => button.click());
+      assert.equal(document.getElementById(id), field);
+      assert.equal(field.type, 'text');
+      assert.equal(field.value, `example-${id}`);
+      assert.deepEqual(buttonNames(), ids.map(other => `${other === id ? 'Скрыть' : 'Показать'} ${labels[other]}`));
+      assert.equal(button.getAttribute('aria-pressed'), 'true');
+      assert.equal(button.querySelectorAll('svg path').length, 2);
+      assert.deepEqual(ids.filter(other => document.getElementById(other).type === 'text'), [id]);
+      await act(() => button.click());
+      assert.deepEqual(buttonNames(), hiddenNames);
+      assert.equal(field.type, 'password');
+      assert.equal(field.value, `example-${id}`);
+    }
+
+    assert.deepEqual([...new FormData(form)], initialData);
+    assert.equal(submitted.mock.callCount(), 0);
+    assert.equal(unloadBlocked(), true);
+    for (const id of ids) await change(`#${id}`, '');
+    assert.equal(unloadBlocked(), false);
+  });
+}
 
 test('logout waits for confirmation before ending a session with an unfinished password change', async t => {
   const router = await mount(t, '/settings');

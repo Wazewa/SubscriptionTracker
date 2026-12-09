@@ -8,7 +8,6 @@
 - `frontend/` — UI
 - `ml/` — ML-сервис
 - `docs/` — документация, ADR, ERD, глоссарий
-- `monitoring/` — конфигурация Prometheus и Grafana
 - `tests/` — e2e тесты
 
 ## Клонирование
@@ -203,39 +202,6 @@ production-версию в `frontend/dist`. `npm run preview` позволяет
 SPA-маршрутов и проверку здоровья `/health`. Контейнер слушает порт 80,
 Compose публикует его на порту 3000 компьютера.
 
-## Мониторинг
-
-Backend собирает метрики через Micrometer и отдаёт их в формате Prometheus по адресу
-http://localhost:8080/metrics. При `docker compose up` дополнительно поднимаются
-Prometheus и Grafana:
-
-| Сервис          | Адрес                        | Назначение                             |
-| --------------- | ---------------------------- | -------------------------------------- |
-| Метрики backend | http://localhost:8080/metrics | сырые метрики в формате Prometheus    |
-| Prometheus      | http://localhost:9090        | сбор и хранение метрик                 |
-| Grafana         | http://localhost:3001        | дашборд «Subscription Tracker - Backend» |
-
-Prometheus опрашивает `backend:8080/metrics` каждые 15 секунд
-(`monitoring/prometheus/prometheus.yml`). Grafana автоматически подключает Prometheus
-как источник данных и загружает дашборд из `monitoring/grafana/dashboards`; логин —
-`admin`, пароль — значение `GRAFANA_ADMIN_PASSWORD` из `.env` (по умолчанию `admin`).
-
-Порты и учётные данные Grafana настраиваются переменными `PROMETHEUS_PORT`,
-`GRAFANA_PORT`, `GRAFANA_ADMIN_USER` и `GRAFANA_ADMIN_PASSWORD` (см. `.env.example`).
-
-Остановка мониторинга:
-
-```sh
-docker compose stop prometheus grafana
-```
-
-### Мониторинг на стенде
-
-На стенде docker compose не используется: Prometheus и Grafana разворачиваются
-двумя дополнительными Container Apps из образов `subscription-tracker-prometheus`
-и `subscription-tracker-grafana`. Адреса, переменные окружения и порядок
-развёртывания описаны в [monitoring/README.md](./monitoring/README.md).
-
 ## API
 
 Swagger UI: http://localhost:8080/swagger-ui.html
@@ -246,7 +212,6 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 | POST  | `/api/auth/login`    | Логин (JWT)       |
 | GET   | `/api/auth/me`       | Профиль по токену |
 | GET   | `/health`            | Healthcheck       |
-| GET   | `/metrics`           | Метрики в формате Prometheus |
 | GET   | `/api/categories`            | Справочник категорий (нужен токен) |
 | GET   | `/api/subscriptions/me`      | Мои подписки (нужен токен) |
 | POST  | `/api/subscriptions`         | Создать подписку (нужен токен) |
@@ -273,8 +238,6 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 | ---------- | ---------- |
 | Frontend   | 3000       |
 | Backend    | 8080       |
-| Prometheus | 9090       |
-| Grafana    | 3001       |
 | PostgreSQL | 5433       |
 
 ## Тестирование
@@ -383,17 +346,6 @@ CD-пайплайны запускаются автоматически посл
 
 Для образа также используются теги `latest` и SHA коммита.
 
-#### Monitoring CD
-
-Собирает и публикует образы мониторинга:
-
-1. **Prometheus** — `subscription-tracker-prometheus` (конфигурация подставляется при старте из `BACKEND_METRICS_URL`);
-2. **Grafana** — `subscription-tracker-grafana` (дашборд и провижининг запечены в образ, адрес Prometheus — из `PROMETHEUS_URL`).
-
-Workflow запускается при изменениях в `monitoring/` в ветке `master` и вручную
-(`workflow_dispatch`), образы получают теги `latest` и SHA коммита. На стенде
-оба приложения разворачиваются как Container Apps с Auto Deployment по тегу `latest`.
-
 ### Развёртывание приложения
 
 Для запуска приложения используется **Cloud.ru Container Apps**.
@@ -448,8 +400,6 @@ Workflow запускается при изменениях в `monitoring/` в 
 - Spring Boot backend — регистрация, логин, JWT, `/me`
 - React frontend — меню, роутинг, экран логина
 - Docker Compose — backend + frontend + PostgreSQL
-- Prometheus + Grafana — сбор метрик и дашборд
-- Мониторинг на стенде — образы Prometheus/Grafana и Monitoring CD
 - Правила работы в [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## Базы данных

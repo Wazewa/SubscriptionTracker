@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import ru.ivt.subscriptiontracker.app.auth.dto.ForgotPasswordRequest;
 import ru.ivt.subscriptiontracker.app.auth.dto.ResetPasswordRequest;
+import ru.ivt.subscriptiontracker.app.auth.dto.ValidateResetTokenRequest;
 import ru.ivt.subscriptiontracker.app.auth.service.PasswordResetService;
 import ru.ivt.subscriptiontracker.app.dto.response.ApiError;
 
@@ -45,6 +46,27 @@ public class PasswordResetController {
     public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.email());
         return ResponseEntity.accepted().build();
+    }
+
+    @Operation(
+            summary = "Проверить токен сброса пароля",
+            description = "Проверяет токен из письма до ввода нового пароля (существует, не просрочен, " +
+                    "не использован). Токен не расходуется."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Токен действителен"),
+            @ApiResponse(responseCode = "400", description = "Токен недействителен, просрочен или уже использован",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "429", description = "Слишком много запросов",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ApiError.class)))
+    })
+    @SecurityRequirements
+    @PostMapping("/reset-password/validate")
+    public ResponseEntity<Void> validateResetToken(@Valid @RequestBody ValidateResetTokenRequest request) {
+        passwordResetService.validateToken(request.token());
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(

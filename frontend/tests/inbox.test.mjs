@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterInbox, formatNotificationMessage, inboxReadKey, loadReadNotifications, saveReadNotifications, loadHiddenNotifications, saveHiddenNotifications, notificationDayLabel, notificationPresentation } from '../src/notifications/inboxModel.ts';
+import { filterInbox, formatNotificationMessage, legacyPaymentIds, readNotificationIds, showInboxEmpty, inboxReadKey, loadReadNotifications, saveReadNotifications, loadHiddenNotifications, saveHiddenNotifications, notificationDayLabel, notificationPresentation } from '../src/notifications/inboxModel.ts';
 import { createInboxDemo } from '../src/notifications/inboxDemo.ts';
 
 test('server notification amounts use the ruble sign without changing their value', () => {
@@ -67,4 +67,32 @@ test('hidden notifications are account-specific, persist separately from read st
   assert.equal(loadHiddenNotifications('first@example.com', null).size, 0);
   assert.equal(saveHiddenNotifications('first@example.com', new Set(), null), false);
   assert.equal(loadHiddenNotifications('first@example.com', { getItem: () => '{' }).size, 0);
+});
+
+test('read flags and badge counts use server state independently of old local marks or Telegram delivery', () => {
+  const items = [{id:'1',type:'SYSTEM',read:true}, {id:'2',type:'PAYMENT_SUCCESS',read:false,sentToTelegram:true}];
+  const read = readNotificationIds(items);
+  assert.deepEqual([...read], ['1']);
+  assert.deepEqual(filterInbox(items, 'unread', read).map(item => item.id), ['2']);
+  assert.equal(readNotificationIds(items.map(item => ({...item,read:true}))).size, 2);
+});
+test('empty labels never contradict visible payments; unread tab excludes the separate payment section', () => {
+  for (const filter of ['all','payments']) {
+    assert.equal(showInboxEmpty('ready', 0, filter, 'ready', 1), false);
+    assert.equal(showInboxEmpty('ready', 0, filter, 'loading', 0), false);
+    assert.equal(showInboxEmpty('ready', 0, filter, 'error', 0), false);
+    assert.equal(showInboxEmpty('ready', 0, filter, 'ready', 0), true);
+    assert.equal(showInboxEmpty('ready', 1, filter, 'ready', 0), false);
+  }
+  assert.equal(showInboxEmpty('ready', 0, 'unread', 'ready', 1), true);
+  assert.equal(showInboxEmpty('loading', 0, 'all', 'ready', 0), false);
+  assert.equal(showInboxEmpty('error', 0, 'all', 'ready', 0), false);
+});
+
+test('deleted typed cards never reappear as synthetic payment confirmations', () => {
+  const typed = [{id:'1',type:'PAYMENT_PROBLEM',subscriptionId:'2',genericTitle:false}];
+  assert.deepEqual([...legacyPaymentIds(typed)],[]);
+  assert.deepEqual([...legacyPaymentIds([])],[]);
+  assert.deepEqual([...legacyPaymentIds([{...typed[0],genericTitle:true}])],['2']);
+  assert.deepEqual([...legacyPaymentIds([{id:'3',type:'SYSTEM',genericTitle:true}])],[]);
 });

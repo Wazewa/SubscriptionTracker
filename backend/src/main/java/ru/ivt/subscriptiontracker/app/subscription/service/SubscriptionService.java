@@ -21,6 +21,7 @@ import ru.ivt.subscriptiontracker.app.category.exception.CategoryNotFoundExcepti
 import ru.ivt.subscriptiontracker.app.category.repository.CategoryRepository;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Slf4j
@@ -101,26 +102,7 @@ public class SubscriptionService {
             throw new IllegalArgumentException("Subscription has no payment to confirm");
         }
 
-        LocalDate nextPaymentDate = switch (subscription.getPeriod()) {
-            case WEEKLY -> today.plusWeeks(1);
-            case MONTHLY -> today.plusMonths(1);
-            case YEARLY -> today.plusYears(1);
-            case CUSTOM -> {
-                Integer periodDays = subscription.getPeriodDays();
-                if (periodDays == null
-                        || periodDays < SubscriptionLimits.MIN_PERIOD_DAYS
-                        || periodDays > SubscriptionLimits.MAX_PERIOD_DAYS) {
-                    throw new IllegalArgumentException(
-                            "Custom subscription requires a period between "
-                                    + SubscriptionLimits.MIN_PERIOD_DAYS
-                                    + " and "
-                                    + SubscriptionLimits.MAX_PERIOD_DAYS
-                                    + " days");
-                }
-                yield today.plusDays(periodDays);
-            }
-        };
-        subscription.setNextPaymentDate(nextPaymentDate);
+        subscription.setNextPaymentDate(paymentDate(subscription, today, 1));
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
 
         SubscriptionEntity saved = subscriptionRepository.saveAndFlush(subscription);
@@ -134,6 +116,22 @@ public class SubscriptionService {
         User user = userService.findByEmail(currentUserService.getEmail());
         SubscriptionEntity subscription = subscriptionRepository.findByIdAndUser(id, user)
                 .orElseThrow(() -> new SubscriptionNotFoundException("Subscription not found"));
+        SubscriptionStatus previous = SubscriptionStatus.valueOf(subscription.getStatus());
+        if (previous == status) {
+            return subscriptionMapper.toResponse(subscription);
+        }
+
+        if (status == SubscriptionStatus.ACTIVE && previous == SubscriptionStatus.UNPAID) {
+            subscription.setNextPaymentDate(paymentDate(subscription, LocalDate.now(), 1));
+            notificationService.archivePaymentAlerts(user, subscription);
+        }
+        if (status == SubscriptionStatus.ACTIVE && previous == SubscriptionStatus.PAUSED) {
+            resumePaymentSchedule(subscription, LocalDate.now());
+            notificationService.resumePaymentReminders(user, subscription);
+        }
+        if (status == SubscriptionStatus.PAUSED) {
+            notificationService.pausePaymentAlerts(user, subscription);
+        }
         subscription.setStatus(status.name());
         return subscriptionMapper.toResponse(subscription);
     }
@@ -144,6 +142,48 @@ public class SubscriptionService {
         subscriptionRepository.delete(subscriptionEntity);
 
         log.info("Deleted subscription id={} for user id={}", id, subscriptionEntity.getUser().getUserId());
+    }
+
+    private void resumePaymentSchedule(SubscriptionEntity subscription, LocalDate today) {
+        LocalDate anchor = subscription.getNextPaymentDate();
+        if (!anchor.isBefore(today)) {
+            return;
+        }
+
+        long periods = switch (subscription.getPeriod()) {
+            case WEEKLY -> ChronoUnit.WEEKS.between(anchor, today);
+            case MONTHLY -> ChronoUnit.MONTHS.between(anchor, today);
+            case YEARLY -> ChronoUnit.YEARS.between(anchor, today);
+            case CUSTOM -> ChronoUnit.DAYS.between(anchor, today) / customPeriodDays(subscription);
+        };
+        LocalDate next = paymentDate(subscription, anchor, periods);
+        subscription.setNextPaymentDate(next.isBefore(today)
+                ? paymentDate(subscription, anchor, periods + 1)
+                : next);
+    }
+
+    private LocalDate paymentDate(SubscriptionEntity subscription, LocalDate anchor, long periods) {
+        return switch (subscription.getPeriod()) {
+            case WEEKLY -> anchor.plusWeeks(periods);
+            case MONTHLY -> anchor.plusMonths(periods);
+            case YEARLY -> anchor.plusYears(periods);
+            case CUSTOM -> anchor.plusDays(periods * customPeriodDays(subscription));
+        };
+    }
+
+    private int customPeriodDays(SubscriptionEntity subscription) {
+        Integer periodDays = subscription.getPeriodDays();
+        if (periodDays == null
+                || periodDays < SubscriptionLimits.MIN_PERIOD_DAYS
+                || periodDays > SubscriptionLimits.MAX_PERIOD_DAYS) {
+            throw new IllegalArgumentException(
+                    "Custom subscription requires a period between "
+                            + SubscriptionLimits.MIN_PERIOD_DAYS
+                            + " and "
+                            + SubscriptionLimits.MAX_PERIOD_DAYS
+                            + " days");
+        }
+        return periodDays;
     }
 
     private CategoryEntity findCategoryById(Long categoryId) {

@@ -62,11 +62,29 @@ public class NotificationService {
 
     @Transactional
     public void recordPaymentSuccess(User user, SubscriptionEntity subscription) {
-        notificationRepository.archivePaymentAlerts(subscription.getId(), user.getUserId(),
-                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM));
+        archivePaymentAlerts(user, subscription);
         createNotification(user, subscription.getId(), "Оплата подтверждена: «%s» на %s %s".formatted(
                 subscription.getName(), subscription.getAmount().toPlainString(), subscription.getCurrency()),
                 NotificationType.PAYMENT_SUCCESS, STATUS_SENT);
+    }
+
+    @Transactional
+    public void archivePaymentAlerts(User user, SubscriptionEntity subscription) {
+        notificationRepository.archivePaymentAlerts(subscription.getId(), user.getUserId(),
+                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM));
+    }
+
+    @Transactional
+    public void pausePaymentAlerts(User user, SubscriptionEntity subscription) {
+        notificationRepository.archiveRemindersOnPause(
+                subscription.getId(), user.getUserId(), NotificationType.PAYMENT_REMINDER);
+        archivePaymentAlerts(user, subscription);
+    }
+
+    @Transactional
+    public void resumePaymentReminders(User user, SubscriptionEntity subscription) {
+        notificationRepository.resumeReminders(
+                subscription.getId(), user.getUserId(), "(" + subscription.getNextPaymentDate() + ")");
     }
 
     @Transactional

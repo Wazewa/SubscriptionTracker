@@ -40,6 +40,9 @@ public class NotificationEntity {
     @Column(nullable = false)
     private boolean archived;
 
+    @Column(name = "archived_on_pause", nullable = false)
+    private boolean archivedOnPause;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "type", nullable = false)

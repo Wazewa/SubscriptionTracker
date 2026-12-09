@@ -30,6 +30,23 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
             """)
     void archivePaymentAlerts(Long subscriptionId, Long userId, Collection<NotificationType> types);
 
+    @Modifying
+    @Query("""
+            update NotificationEntity n set n.archived = true, n.archivedOnPause = true
+            where n.subscriptionId = :subscriptionId and n.userId = :userId
+              and n.archived = false and n.type = :type
+            """)
+    void archiveRemindersOnPause(Long subscriptionId, Long userId, NotificationType type);
+
+    @Modifying
+    @Query("""
+            update NotificationEntity n
+            set n.archived = case when n.message like concat('%', :suffix) then false else true end,
+                n.archivedOnPause = false
+            where n.subscriptionId = :subscriptionId and n.userId = :userId and n.archivedOnPause = true
+            """)
+    void resumeReminders(Long subscriptionId, Long userId, String suffix);
+
     boolean existsBySubscriptionIdAndTypeAndMessageEndingWith(
             Long subscriptionId, NotificationType type, String suffix);
 

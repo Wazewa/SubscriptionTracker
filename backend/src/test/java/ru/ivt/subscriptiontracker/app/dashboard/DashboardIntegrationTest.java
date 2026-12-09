@@ -69,7 +69,7 @@ class DashboardIntegrationTest extends BaseApiTest {
                 .path("token");
     }
 
-    private void createSubscription(String email, LocalDate paymentDate) {
+    private Long createSubscription(String email, LocalDate paymentDate) {
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow();
 
@@ -89,7 +89,7 @@ class DashboardIntegrationTest extends BaseApiTest {
         subscription.setPeriod(PeriodType.MONTHLY);
         subscription.setStatus("ACTIVE");
 
-        subscriptionRepository.save(subscription);
+        return subscriptionRepository.save(subscription).getId();
     }
 
     @Test
@@ -181,7 +181,7 @@ class DashboardIntegrationTest extends BaseApiTest {
         YearMonth month = YearMonth.now().plusMonths(1);
         LocalDate paymentDate = month.atDay(10);
 
-        createSubscription(email, paymentDate);
+        Long subscriptionId = createSubscription(email, paymentDate);
 
         given()
                 .header("Authorization", "Bearer " + token)
@@ -225,5 +225,37 @@ class DashboardIntegrationTest extends BaseApiTest {
                 .body("payments[0].paymentDate", equalTo(paymentDate.toString()))
                 .body("totalCount", equalTo(1))
                 .body("totals[0].amount", is(599.0f));
+
+        assertStatusAndForecast(token, subscriptionId, "PAUSED", paymentDate, 0);
+        assertStatusAndForecast(token, subscriptionId, "ACTIVE", paymentDate, 1);
+        assertStatusAndForecast(token, subscriptionId, "UNPAID", paymentDate, 0);
+        assertStatusAndForecast(token, subscriptionId, "ACTIVE", LocalDate.now().plusMonths(1), 1);
+    }
+
+    private void assertStatusAndForecast(String token, Long id, String status, LocalDate date, int count) {
+        given()
+                .auth().oauth2(token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("status", status))
+                .patch("/api/subscriptions/{id}/status", id)
+                .then()
+                .statusCode(200)
+                .body("status", is(status))
+                .body("nextPaymentDate", is(date.toString()));
+
+        given()
+                .auth().oauth2(token)
+                .queryParam("month", YearMonth.from(date).toString())
+                .get("/api/dashboard/summary")
+                .then()
+                .statusCode(200)
+                .body("currencies", hasSize(count));
+
+        given()
+                .auth().oauth2(token)
+                .get("/api/dashboard/upcoming")
+                .then()
+                .statusCode(200)
+                .body("payments", hasSize(count));
     }
 }

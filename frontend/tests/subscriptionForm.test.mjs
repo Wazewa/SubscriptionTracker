@@ -15,7 +15,9 @@ test('required fields, dictionary ID, name length and custom period are validate
   for (const field of ['name', 'price', 'category', 'period', 'nextPaymentDate']) assert.ok(errors[field], field);
   assert.ok(validateSubscriptionForm({ ...values, name: 'x'.repeat(101) }).name);
   assert.ok(validateSubscriptionForm({ ...values, category: '99' }, categories).category);
-  for (const periodDays of ['', '0', '-1', '1.5', '2147483648']) assert.ok(validateSubscriptionForm({ ...values, period: 'custom', periodDays }).periodDays);
+  for (const periodDays of ['', '0', '-1', '1.5', '3651', '2147483647']) assert.ok(validateSubscriptionForm({ ...values, period: 'custom', periodDays }).periodDays);
+  assert.ok(!validateSubscriptionForm({ ...values, period: 'custom', periodDays: '3650' }).periodDays);
+  assert.equal(validateSubscriptionForm({ ...values, period: 'custom', periodDays: '3651' }).periodDays, 'Укажите целое количество дней от 1 до 3650.');
 });
 test('dates must exist and not precede the local date', () => {
   for (const date of ['2026-02-30', '2026-02-29', '2026-10-19']) assert.ok(validateSubscriptionForm({ ...values, nextPaymentDate: date }, categories, '2026-10-20').nextPaymentDate);

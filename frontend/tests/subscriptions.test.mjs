@@ -37,7 +37,7 @@ test('malformed DTOs, duplicate/unsafe IDs, dates, statuses and money are reject
     { id: '1' }, { id: 0 }, { id: Number.MAX_SAFE_INTEGER + 1 }, { amount: -1 }, { amount: 0.001 }, { amount: Infinity },
     { amount: 1e20 }, { nextPaymentDate: '2026-02-30' }, { currency: 'GBP' }, { status: 'unknown' },
     { categoryId: null }, { name: ' ' }, { period: ['MONTHLY'] }, { status: ['ACTIVE'] }, { amount: 0.00000000001 }, { period: 'CUSTOM', periodDays: 0 }, { period: 'CUSTOM', periodDays: 1.5 },
-    { period: 'YEARLY', periodDays: 30 }, { period: 'CUSTOM', periodDays: 2147483648 },
+    { period: 'YEARLY', periodDays: 30 }, { period: 'CUSTOM', periodDays: 3651 }, { period: 'CUSTOM', periodDays: 2147483648 },
   ].map((patch) => [{ ...dto, ...patch }])]) assert.throws(() => parseSubscriptions(data), /Некорректн/);
 });
 test('categories use backend IDs, support an empty dictionary, reject malformed/duplicate IDs', () => {

@@ -7,10 +7,12 @@ import lock2Icon from '../assets/icons/lock2.svg';
 import { RECOVERY_INVALID_MESSAGE, RECOVERY_SENT_MESSAGE, RECOVERY_UNAVAILABLE_MESSAGE, validateRecoveryEmail, validateResetPassword, type ResetPasswordValues } from '../auth/recovery';
 import './PasswordRecoveryScreen.css';
 
-export type RecoveryStatus = 'idle' | 'pending' | 'success' | 'error' | 'unavailable' | 'invalid' | 'expired' | 'used';
+export type RecoveryStatus = 'checking' | 'check-error' | 'idle' | 'pending' | 'success' | 'error' | 'unavailable' | 'invalid' | 'expired' | 'used';
 type Props = {
   kind: 'forgot' | 'reset';
   status: RecoveryStatus;
+  errorMessage?: string;
+  onRetryCheck?: () => void;
   onSubmit?: (values: { email: string } | ResetPasswordValues) => void;
 };
 
@@ -39,7 +41,7 @@ function PasswordInput({ id, label, icon, placeholder, error, disabled, value, o
   </div>;
 }
 
-export default function PasswordRecoveryScreen({ kind, status, onSubmit }: Props) {
+export default function PasswordRecoveryScreen({ kind, status, onSubmit, errorMessage, onRetryCheck }: Props) {
   const [email, setEmail] = useState('');
   const [passwords, setPasswords] = useState<ResetPasswordValues>({ newPassword: '', confirmNewPassword: '' });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -77,7 +79,14 @@ export default function PasswordRecoveryScreen({ kind, status, onSubmit }: Props
 
   return <section className="recovery-card" aria-labelledby="recovery-title">
     <div className="recovery-logo"><Logo compact subtitle="Удобный способ управлять вашими подписками" /></div>
-    {invalid ? <>
+    {kind === 'reset' && (status === 'checking' || status === 'check-error') ? <>
+      <h2 id="recovery-title">{status === 'checking' ? 'Проверяем ссылку' : 'Не удалось проверить ссылку'}</h2>
+      {status === 'checking' ? <p role="status" className="recovery-description">Подождите, проверяем ссылку для восстановления пароля…</p> : <>
+        <p role="alert" className="recovery-description">{errorMessage || 'Сервис временно недоступен. Попробуйте позже.'}</p>
+        <button type="button" className="recovery-action" onClick={onRetryCheck} disabled={!onRetryCheck}>Повторить проверку</button>
+      </>}
+      <Link to="/login" className="recovery-back">Вернуться ко входу</Link>
+    </> : invalid ? <>
       <div className="recovery-invalid-icon" aria-hidden="true">!</div>
       <h2 id="recovery-title" className="recovery-invalid-title">{RECOVERY_INVALID_MESSAGE}</h2>
       <p className="recovery-description">{status === 'used' ? 'Эта ссылка уже была использована. ' : status === 'expired' ? 'Срок действия ссылки истёк. ' : ''}Запросите новую ссылку для восстановления пароля на экране входа.</p>
@@ -109,7 +118,7 @@ export default function PasswordRecoveryScreen({ kind, status, onSubmit }: Props
             value={passwords.confirmNewPassword} onChange={value => { setPasswords(values => ({ ...values, confirmNewPassword: value })); setErrors({}); }} onBlur={() => checkPassword('confirmNewPassword')} />
           <p className="recovery-password-hint">От 8 до 72 символов, не более 72 байт UTF-8.</p>
         </>}
-        {status === 'error' && <div ref={notice} tabIndex={-1} role="alert" className="recovery-error">{kind === 'forgot' ? 'Не удалось отправить ссылку. Попробуйте ещё раз.' : 'Не удалось сохранить пароль. Попробуйте ещё раз.'}</div>}
+        {status === 'error' && <div ref={notice} tabIndex={-1} role="alert" className="recovery-error">{errorMessage || (kind === 'forgot' ? 'Не удалось отправить ссылку. Попробуйте ещё раз.' : 'Не удалось сохранить пароль. Попробуйте ещё раз.')}</div>}
         {unavailable && <p id="recovery-unavailable" role="status" className="recovery-unavailable">{RECOVERY_UNAVAILABLE_MESSAGE}{kind === 'reset' && ' Проверка ссылки пока недоступна.'}</p>}
         <button type="submit" className="recovery-action" disabled={pending || unavailable} aria-describedby={unavailable ? 'recovery-unavailable' : undefined}>
           {pending ? kind === 'forgot' ? 'Отправляем…' : 'Сохраняем…' : kind === 'forgot' ? 'Отправить ссылку для восстановления' : 'Сохранить новый пароль'}

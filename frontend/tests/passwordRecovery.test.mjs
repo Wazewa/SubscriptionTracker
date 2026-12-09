@@ -34,19 +34,20 @@ const compiler = await createServer({ configFile: false, cacheDir: 'node_modules
 after(() => compiler.close());
 const { default: Screen } = await compiler.ssrLoadModule('/src/components/PasswordRecoveryScreen.tsx');
 const { default: Page } = await compiler.ssrLoadModule('/src/pages/PasswordRecovery.tsx');
-const render = (component, props, route = '/forgot-password') => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [route] }, createElement(component, props)));
+const { AuthProvider } = await compiler.ssrLoadModule('/src/auth/AuthProvider.tsx');
+const render = (component, props, route = '/forgot-password') => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [route] }, createElement(AuthProvider, null, createElement(component, props))));
 
-test('real pages cannot report sending or saving success while API is absent', () => {
+test('real pages enable API forms without reporting success or exposing the token', () => {
   const forgot = render(Page, { kind: 'forgot' });
   const reset = render(Page, { kind: 'reset' }, '/reset-password?token=unverified-example');
+  assert.match(reset, /Проверяем ссылку/);
+  assert.doesNotMatch(reset, /<input/);
   for (const html of [forgot, reset]) {
-    assert.match(html, /Восстановление пароля пока недоступно/);
-    assert.match(html, /type="submit"[^>]*disabled=""/);
+    assert.doesNotMatch(html, /Восстановление пароля пока недоступно/);
+    assert.doesNotMatch(html, /type="submit"[^>]*disabled=""/);
     assert.doesNotMatch(html, /Проверьте почту|Пароль изменён|unverified-example/);
   }
-  assert.match(reset, /Проверка ссылки пока недоступна/);
 });
-
 test('missing link has no editable password fields or save action', () => {
   const html = render(Page, { kind: 'reset' }, '/reset-password');
   assert.ok(html.includes(RECOVERY_INVALID_MESSAGE));

@@ -24,7 +24,7 @@ export function validateResetPassword(values: ResetPasswordValues): Partial<Reco
   return errors;
 }
 
-// Presence is not verification. Only the future backend can validate expiry and one-time use.
+// Presence is not verification. The backend validates expiry and one-time use when the new password is submitted.
 export function hasRecoveryToken(search: string): boolean {
   const tokens = new URLSearchParams(search).getAll('token');
   return tokens.length === 1 && tokens[0].trim().length > 0;

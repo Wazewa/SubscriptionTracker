@@ -3,6 +3,7 @@ package ru.ivt.subscriptiontracker.app.subscription.dto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
+import ru.ivt.subscriptiontracker.app.subscription.SubscriptionLimits;
 import ru.ivt.subscriptiontracker.app.subscription.entity.Currency;
 import ru.ivt.subscriptiontracker.app.subscription.entity.PeriodType;
 
@@ -36,7 +37,10 @@ public record SubscriptionRequest(
         @NotNull(message = "Period is required")
         PeriodType period,
 
-        @Schema(description = "Количество дней (обязательно только для period=CUSTOM, иначе null)", example = "30", nullable = true)
+        @Schema(description = "Количество дней (обязательно только для period=CUSTOM, иначе null)",
+                example = "30", minimum = "1", maximum = "3650", nullable = true)
+        @Min(value = SubscriptionLimits.MIN_PERIOD_DAYS, message = SubscriptionLimits.PERIOD_DAYS_MESSAGE)
+        @Max(value = SubscriptionLimits.MAX_PERIOD_DAYS, message = SubscriptionLimits.PERIOD_DAYS_MESSAGE)
         Integer periodDays,
 
         @Schema(description = "ID категории подписки", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -50,7 +54,7 @@ public record SubscriptionRequest(
         @AssertTrue(message = "Period days is required for CUSTOM period and must be null otherwise")
         public boolean isPeriodDaysValid() {
                 if (period == PeriodType.CUSTOM) {
-                        return periodDays != null && periodDays > 0;
+                        return periodDays != null;
                 }
                 return periodDays == null;
         }

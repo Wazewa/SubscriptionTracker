@@ -1,4 +1,4 @@
-import { localDateKey, periodLabels, validDate, validId } from './model.ts';
+import { MAX_PERIOD_DAYS, localDateKey, periodLabels, validDate, validId } from './model.ts';
 import type { Category, Currency, Period, Subscription } from './model.ts';
 export type FormValues = { name: string; price: string; period: Period; periodDays: string; nextPaymentDate: string; category: string };
 export type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -16,7 +16,7 @@ export function validateSubscriptionForm(values: FormValues, categories?: Catego
   if (!/^\d+(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0) errors.price = 'Введите стоимость больше нуля, не более двух знаков после запятой.';
   else if (!Number.isSafeInteger(Math.round(Number(price) * 100)) || Number(price) > 9999999999.99) errors.price = 'Слишком большая сумма. Максимум — 9 999 999 999,99 ₽.';
   if (!Object.hasOwn(periodLabels, values.period)) errors.period = 'Выберите период списания.';
-  if (values.period === 'custom' && (!/^\d+$/.test(values.periodDays) || !validId(Number(values.periodDays)) || Number(values.periodDays) > 2147483647)) errors.periodDays = 'Укажите целое количество дней от 1 до 2147483647.';
+  if (values.period === 'custom' && (!/^\d+$/.test(values.periodDays) || !validId(Number(values.periodDays)) || Number(values.periodDays) > MAX_PERIOD_DAYS)) errors.periodDays = `Укажите целое количество дней от 1 до ${MAX_PERIOD_DAYS}.`;
   if (!/^\d+$/.test(values.category) || !validId(Number(values.category)) || (categories && !categories.some((item) => item.id === values.category))) errors.category = 'Выберите категорию из справочника.';
   if (!validDate(values.nextPaymentDate)) errors.nextPaymentDate = 'Укажите корректную дату списания.';
   else if (values.nextPaymentDate < today) errors.nextPaymentDate = 'Дата списания не может быть раньше сегодняшней.';

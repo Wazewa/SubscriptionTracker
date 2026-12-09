@@ -167,6 +167,27 @@ class SubscriptionServiceTest {
                     .isInstanceOf(SubscriptionNotFoundException.class);
             verify(subscriptionRepository, never()).saveAndFlush(any());
         }
+
+        @Test
+        @DisplayName("rejects custom period above the allowed limit without saving")
+        void rejectsCustomPeriodAboveLimit() {
+            ownSubscription.setStatus("UNPAID");
+            ownSubscription.setNextPaymentDate(LocalDate.now().minusDays(1));
+            ownSubscription.setPeriod(PeriodType.CUSTOM);
+            ownSubscription.setPeriodDays(Integer.MAX_VALUE);
+            when(subscriptionRepository.findByIdAndUser(10L, currentUser))
+                    .thenReturn(Optional.of(ownSubscription));
+
+            assertThatThrownBy(() -> subscriptionService.confirmPayment(10L))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("between 1 and 3650");
+
+            assertThat(ownSubscription.getNextPaymentDate())
+                    .isEqualTo(LocalDate.now().minusDays(1));
+            assertThat(ownSubscription.getStatus()).isEqualTo("UNPAID");
+            verify(subscriptionRepository, never()).saveAndFlush(any());
+            verify(notificationService, never()).recordPaymentSuccess(any(), any());
+        }
     }
 
     @Nested

@@ -60,9 +60,9 @@ test('subscription table preserves monthly and full annual charges with the rubl
 });
 
 test('notification list renders server rubles as a sign and retains the original API message', () => {
-  const items = parseInbox([{ id: 1, type: 'PAYMENT_SUCCESS', message: 'Оплата подтверждена: «Кино» на 299.99 RUB', createdAt: '2026-11-25T10:00:00Z' }]);
+  const items = parseInbox([{ id: 1, type: 'PAYMENT_SUCCESS', read: false, message: 'Оплата подтверждена: «Кино» на 299.99 RUB', createdAt: '2026-11-25T10:00:00Z' }]);
   const html = render(NotificationCenter, { state: { kind: 'ready', items }, read: new Set(), subscriptions: [],
-    subscriptionsReady: true, onRead() {}, onHide() {}, onClose() {} });
+    subscriptionsReady: true, paymentKind: 'ready', paymentCount: 0, onRead() {}, onHide() {}, onClose() {} });
   assert.match(html, /299,99\s₽/);
   assert.match(items[0].message, /299.99 RUB/);
   noForeignMoney(html);

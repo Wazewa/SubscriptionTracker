@@ -24,8 +24,9 @@ export default function Dashboard() {
   const { logout } = useAuth();
   const [modal, setModal] = useState<'payments' | 'categories' | null>(null);
   const [scenario, setScenario] = useState<DemoScenario>('data');
-  const [month, setMonth] = useState(localDateKey().slice(0, 7));
-  const { state, isDemo, reload } = useDashboard(scenario, month);
+  const currentMonth = localDateKey().slice(0, 7);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const { state, isDemo, reload } = useDashboard(scenario, selectedMonth || currentMonth);
   const loadCategories = useCallback(async (period: string, signal: AbortSignal) => {
     try { return await createDashboardApi(import.meta.env.VITE_API_BASE_URL || '/api').categories(readSession(TOKEN_KEY) || '', period, signal); }
     catch (error) { if (!signal.aborted && error instanceof HttpError && error.status === 401) logout(); throw error; }
@@ -37,7 +38,13 @@ export default function Dashboard() {
       <div className="mb-4 flex flex-wrap items-center justify-end gap-3" aria-label="Панель Dashboard">
         {isDemo && <p className="mr-auto text-xs text-[#687468]">Демо · тестовые данные</p>}
         {!isDemo &&
-          <label className="inline-flex items-center gap-4 text-sm">Месяц <input type="month" aria-label="Месяц сводки" value={month} onChange={e => { if (/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) { setMonth(e.target.value); setModal(null); } }} className="min-h-11 rounded-xl border bg-white px-2" /></label>
+          <label className="inline-flex items-center gap-4 text-sm">Месяц <input type="month" aria-label="Месяц сводки" value={selectedMonth} onChange={event => {
+            const value = event.currentTarget.value;
+            if (value === '' || /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+              setSelectedMonth(value);
+              setModal(null);
+            }
+          }} className="min-h-11 rounded-xl border bg-white px-2" /></label>
         }
         <Link to="/subscriptions/new" className={actionClass}><span aria-hidden="true">＋</span>Добавить подписку</Link>
       </div>

@@ -7,6 +7,7 @@ export type InboxNotification = {
   createdAt: string;
   subscriptionId?: string | null;
   genericTitle?: boolean;
+  read?: boolean;
 };
 export type InboxFilter = 'all' | 'unread' | 'payments';
 export function formatNotificationMessage(message: string): string {
@@ -31,6 +32,16 @@ const paymentTypes: NotificationType[] = ['PAYMENT_REMINDER', 'PRICE_CHANGE', 'R
 export function filterInbox(items: InboxNotification[], filter: InboxFilter, read: ReadonlySet<string>) {
   return items.filter(item => filter === 'all' || (filter === 'unread' ? !read.has(item.id) : paymentTypes.includes(item.type)))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+// Only the explicit server field determines read state for real accounts.
+export function legacyPaymentIds(items: InboxNotification[]): Set<string> {
+  return new Set(items.filter(item => item.genericTitle && item.subscriptionId).map(item => item.subscriptionId!));
+}
+export function readNotificationIds(items: InboxNotification[]): Set<string> {
+  return new Set(items.filter(item => item.read === true).map(item => item.id));
+}
+export function showInboxEmpty(kind: string, count: number, filter: InboxFilter, paymentKind: string, paymentCount: number) {
+  return kind === 'ready' && count === 0 && (filter === 'unread' || (paymentKind === 'ready' && paymentCount === 0));
 }
 export function localDayKey(value: string | Date) {
   const date = typeof value === 'string' ? new Date(value) : value;

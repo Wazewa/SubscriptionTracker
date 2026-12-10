@@ -91,8 +91,9 @@
 .inbox-card.is-unread { background: #f6fff2; border-color: #e3efdf; }
 .inbox-card-body { min-width: 0; flex: 1; }
 .inbox-type { display: grid; place-items: center; flex-shrink: 0; width: 23px; height: 23px; border: 2px solid currentColor; border-radius: 50%; font-size: 14px; line-height: 1; }
-.inbox-type-reminder { color: #148056; }
-.inbox-type-warning { color: #ae247a; }
+.inbox-type-reminder { color: #c52e42; border: 0; }
+.inbox-type svg { width: 23px; height: 23px; }
+.inbox-type-warning { color: #ae247a; border: 0; }
 .inbox-type-success { color: #216b42; }
 .inbox-type-info { color: #526952; }
 .inbox-card-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 8px; row-gap: 3px; }
@@ -103,6 +104,7 @@
 .inbox-unread-status, .inbox-read-status { display: inline-flex; gap: 5px; align-items: center; color: #596559; font-size: 11px; font-weight: 500; }
 .inbox-unread-status > span { width: 6px; height: 6px; border-radius: 50%; background: #ed3bd2; }
 .inbox-read-button { min-height: 44px; padding: 6px 13px; border-radius: 22px; border: 1px solid #328351; color: #22633b; background: white; font-size: 12px; cursor: pointer; }
+.inbox-read-button:disabled { opacity: .6; cursor: wait; }
 .inbox-read-button:hover { background: #e8f4e3; }
 .inbox-read-status { min-height: 44px; color: #387246; }
 .inbox-state { display: flex; min-height: 260px; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 25px 15px; text-align: center; }
@@ -135,7 +137,7 @@
 
 /* Действия уведомлений и статусы: элементы помещаются на узком экране. */
 .inbox-bell-count { position: absolute; top: 0; right: -3px; min-width: 19px; height: 19px; display: grid; place-items: center; padding: 0 4px; border-radius: 12px; border: 2px solid #f7f8f4; background: #287847; color: white; font-size: 10px; }
-.inbox-card.is-read { background: #f7f8f6; }
+.inbox-card.is-read { background: #fff; }
 .inbox-card-open { display: block; width: 100%; text-align: left; border-radius: 6px; cursor: pointer; }
 .inbox-card-title { flex: 1 1 130px; color: #101b10; font-size: 14px; overflow-wrap: anywhere; }
 .inbox-card-open:focus-visible, .inbox-menu button:focus-visible { outline: 2px solid #285d25; outline-offset: 2px; }

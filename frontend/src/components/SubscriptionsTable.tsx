@@ -191,7 +191,7 @@ export default function SubscriptionsTable({
 
       {openMenu && menuRow && <SubscriptionActionsMenu key={menuRow.id} subscription={menuRow} anchor={openMenu.anchor}
         onClose={closeMenu} onEdit={onEdit} onDelete={setDeleteTarget} />}
-      {statusTarget && <SubscriptionStatusDialog subscription={statusTarget} onClose={() => setStatusTarget(null)} />}
+      {statusTarget && <SubscriptionStatusDialog key={statusTarget.id} isDemo={isDemo} subscription={statusTarget} onClose={() => setStatusTarget(null)} />}
       {deleteTarget && <DeleteConfirmModal subscription={deleteTarget} isDemo={isDemo} onDelete={onDelete} onClose={() => {
         const buttonId = `subscription-actions-${deleteTarget.id}`;
         setDeleteTarget(null);

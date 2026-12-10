@@ -1,5 +1,5 @@
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useUnsavedChanges } from './UnsavedChanges';
 import SubscriptionStatusDialog from './SubscriptionStatusDialog';
 import { subscriptionStatusLabels } from '../subscriptions/model';
@@ -38,6 +38,9 @@ export default function SubscriptionForm({
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState('');
   const [showStatus, setShowStatus] = useState(false);
+  const [savedSubscription, setSavedSubscription] = useState<Subscription | undefined>();
+  useEffect(() => setSavedSubscription(undefined), [initialSubscription]);
+  const statusSubscription = savedSubscription ?? initialSubscription;
   const [daily, setDaily] = useState(initialSubscription?.period === 'custom' && initialSubscription.periodDays === 1);
 
   function update<K extends keyof FormValues>(
@@ -67,7 +70,7 @@ export default function SubscriptionForm({
   return (
     <section className="w-full min-w-0">
 
-      {showStatus && initialSubscription && <SubscriptionStatusDialog subscription={initialSubscription} onClose={() => setShowStatus(false)} />}
+      {showStatus && statusSubscription && <SubscriptionStatusDialog key={statusSubscription.id} isDemo={isDemo} subscription={statusSubscription} onSaved={setSavedSubscription} onClose={() => setShowStatus(false)} />}
       <div className="w-full max-w-[680px] rounded-3xl border border-[#e3e7df] bg-white p-5 shadow-sm sm:p-8">
         {isDemo && <p className="mb-5 rounded-xl bg-[#eef4e9] p-3 text-sm text-[#285d25]">Демо-режим: изменения не сохраняются на сервере.</p>}
         {!categories.length && <p role="status" className="mb-5 text-sm">В справочнике нет категорий. Сохранение недоступно, пока backend не заполнит справочник.</p>}
@@ -174,7 +177,7 @@ export default function SubscriptionForm({
             {errors.category && <p id="category-error" role="alert" className="mt-1 text-sm text-red-600">{errors.category}</p>}
           </div>
 
-          {initialSubscription && <div><span className="block text-sm font-semibold text-[#285d25]">Статус</span><button type="button" className="inbox-read-button mt-2" onClick={() => setShowStatus(true)}>{subscriptionStatusLabels[initialSubscription.status]} · Изменить</button></div>}
+          {statusSubscription && <div><span className="block text-sm font-semibold text-[#285d25]">Статус</span><button type="button" className="inbox-read-button mt-2" onClick={() => setShowStatus(true)}>{subscriptionStatusLabels[statusSubscription.status]} · Изменить</button><p className="mt-2 text-xs text-[#687468]">Статус сохраняется отдельно. Изменения остальных полей сохраняются кнопкой «Сохранить изменения».</p></div>}
           {message && (
             <p role="status" className="text-sm text-red-600">{message}</p>
           )}

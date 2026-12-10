@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { HttpError } from '../api/client';
 import { createInboxApi, type PaymentCandidate } from './api';
+import { SUBSCRIPTIONS_CHANGED } from '../subscriptions/events';
 import type { InboxNotification } from './inboxModel';
 import { SUBSCRIPTIONS_CHANGED } from '../subscriptions/events';
 
@@ -25,6 +26,11 @@ export function useInbox(enabled: boolean, open: boolean) {
     mounted.current = true;
     return () => { mounted.current = false; for (const controller of mutations.current.values()) controller.abort(); mutations.current.clear(); };
   }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener(SUBSCRIPTIONS_CHANGED, reload);
+    return () => window.removeEventListener(SUBSCRIPTIONS_CHANGED, reload);
+  }, [enabled, reload]);
   useEffect(() => {
     if (!enabled) return;
     window.addEventListener(SUBSCRIPTIONS_CHANGED, reload);

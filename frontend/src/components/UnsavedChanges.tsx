@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import DashboardModal from './DashboardModal';
+import { markSessionExpired } from '../auth/session';
 
 function beforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault();
@@ -33,16 +34,16 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const currentLocation = useRef(location);
   const dirty = useRef(false);
   const keepDraft = useRef(false);
-  const expiredAt = useRef<string | null>(null);
+  const expiry = useRef<{ key: string; logout: (() => void) | null } | null>(null);
   const [expiredKey, setExpiredKey] = useState<string | null>(null);
   const [showExpiry, setShowExpiry] = useState(false);
   const [action, setAction] = useState<(() => void) | null>(null);
   const sessionExpired = expiredKey === location.key;
-  const isSessionExpired = useCallback(() => expiredAt.current !== null, []);
+  const isSessionExpired = useCallback(() => expiry.current !== null, []);
   useLayoutEffect(() => {
     currentLocation.current = location;
-    if (expiredAt.current !== null && expiredAt.current !== location.key) {
-      expiredAt.current = null;
+    if (expiry.current && expiry.current.key !== location.key) {
+      expiry.current = null;
       setExpiredKey(null);
       setShowExpiry(false);
     }
@@ -57,20 +58,22 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    dirty.current && (currentLocation.pathname !== nextLocation.pathname ||
-      (expiredAt.current !== null && currentLocation.key !== nextLocation.key)));
+    (dirty.current && currentLocation.pathname !== nextLocation.pathname) ||
+    (Boolean(expiry.current?.logout) && currentLocation.key !== nextLocation.key));
   const expireSession = useCallback((logout: () => void) => {
-    if (expiredAt.current !== null) return;
+    if (expiry.current) return;
+    const { key } = currentLocation.current;
     if (keepDraft.current) {
-      const { key } = currentLocation.current;
-      expiredAt.current = key;
+      expiry.current = { key, logout };
+      markSessionExpired();
       setExpiredKey(key);
       setShowExpiry(true);
       setAction(null);
     } else {
+      expiry.current = { key, logout: null };
       setDirty(false);
+      logout();
     }
-    logout();
   }, [setDirty]);
 
   function confirmLeave(next: () => void) {
@@ -84,10 +87,15 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   }
   function leave() {
     if (sessionExpired) {
+      const pendingExpiry = expiry.current;
+      if (!pendingExpiry?.logout) return;
+      const { logout } = pendingExpiry;
+      pendingExpiry.logout = null;
       const { pathname, search } = location;
       setShowExpiry(false);
       setDirty(false);
       blocker.reset?.();
+      logout();
       navigate('/login', { replace: true, state: { from: pathname + search } });
       return;
     }

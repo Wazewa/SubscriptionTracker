@@ -18,10 +18,10 @@ const PasswordRecoveryPreview = import.meta.env.DEV ? lazy(() => import('./pages
 
 export function ProtectedRoute() {
   const { user, loading } = useAuth();
-  const { sessionExpired } = useLeaveGuard();
+  const { sessionExpired, isSessionExpired } = useLeaveGuard();
   const location = useLocation();
   if (loading) return <p role="status" className="p-8">Проверяем сессию…</p>;
-  return user || sessionExpired ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  return sessionExpired || (user && !isSessionExpired()) ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 }
 
 function PublicRoute() {

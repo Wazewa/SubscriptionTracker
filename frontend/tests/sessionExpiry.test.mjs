@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
-import { TOKEN_KEY } from '../src/auth/session.ts';
+import { readSession, TOKEN_KEY } from '../src/auth/session.ts';
 import { SUBSCRIPTIONS_CHANGED } from '../src/subscriptions/events.ts';
 
 const { window } = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
@@ -32,7 +32,10 @@ const newPath = '/subscriptions/new';
 const editPath = '/subscriptions/1/edit';
 
 async function mount(t, path, requests = {}) {
+  window.sessionStorage.clear();
   window.sessionStorage.setItem(TOKEN_KEY, 'test-token');
+  const removeItem = t.mock.method(window.Storage.prototype, 'removeItem');
+  const logoutCount = () => removeItem.mock.calls.filter(call => call.arguments[0] === TOKEN_KEY).length;
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith('/auth/me')) return Response.json({ email: 'test@example.com' });
     if (url.endsWith('/categories')) return Response.json([{ categoryId: 1, name: 'Кино' }, { categoryId: 2, name: 'Музыка' }]);
@@ -57,7 +60,7 @@ async function mount(t, path, requests = {}) {
   const root = createRoot(document.querySelector('#root'));
   t.after(async () => { await act(() => root.unmount()); router.dispose(); });
   await act(() => root.render(h(RouterProvider, { router })));
-  return { router, fetch };
+  return { router, fetch, logoutCount };
 }
 
 function change(selector, value) {
@@ -92,18 +95,19 @@ function assertExpiredLeaveDialog() {
   assert.deepEqual([...dialog.querySelectorAll('button')].map(button => button.textContent), ['Остаться', 'Уйти']);
 }
 
-function assertExpiryDialog() {
+function assertExpiryDialog(storedToken = 'test-token') {
   assert.equal(document.querySelectorAll('dialog[open]').length, 1);
   assert.equal(document.querySelector('dialog h2')?.textContent, 'Сессия истекла');
   assert.match(document.querySelector('dialog').textContent, /При выходе из аккаунта несохранённые изменения будут потеряны/);
-  assert.equal(window.sessionStorage.getItem(TOKEN_KEY), null);
+  assert.equal(window.sessionStorage.getItem(TOKEN_KEY), storedToken);
+  assert.equal(readSession(TOKEN_KEY), null);
 }
 
 const refresh = () => act(() => window.dispatchEvent(new window.Event(SUBSCRIPTIONS_CHANGED)));
 
 for (const path of [newPath, editPath]) {
   test(`${path}: a save rejected with 401 preserves the form without a success message`, async t => {
-    const { router, fetch } = await mount(t, path);
+    const { router, fetch, logoutCount } = await mount(t, path);
     const nameInput = document.querySelector('#subscription-name');
     await change('#subscription-name', 'Мой черновик');
     await change('#subscription-price', '240');
@@ -111,9 +115,12 @@ for (const path of [newPath, editPath]) {
     await change('#subscription-category', '2');
     await submit();
     assertExpiryDialog();
+    assert.equal(logoutCount(), 0);
     assert.equal(router.state.location.pathname, path);
     assert.equal(fetch.mock.calls.filter(call => ['POST', 'PUT'].includes(call.arguments[1]?.method)).length, 1);
     await clickDialog('Остаться');
+    assert.equal(logoutCount(), 0);
+    assert.equal(window.sessionStorage.getItem(TOKEN_KEY), 'test-token');
     assert.equal(document.querySelector('dialog'), null);
     assert.equal(document.querySelector('#subscription-name'), nameInput);
     assert.equal(nameInput.value, 'Мой черновик');
@@ -133,6 +140,8 @@ for (const path of [newPath, editPath]) {
     await cancelEdit();
     assertExpiredLeaveDialog();
     await clickDialog('Остаться');
+    assert.equal(logoutCount(), 0);
+    assert.equal(window.sessionStorage.getItem(TOKEN_KEY), 'test-token');
     assert.equal(document.querySelector('dialog'), null);
     assert.equal(router.state.location.pathname, path);
     assert.equal(document.querySelector('#subscription-name'), nameInput);
@@ -144,6 +153,8 @@ for (const path of [newPath, editPath]) {
     assertExpiredLeaveDialog();
     await clickDialog('Уйти');
     assert.equal(router.state.location.pathname, '/login');
+    assert.equal(logoutCount(), 1);
+    assert.equal(window.sessionStorage.getItem(TOKEN_KEY), null);
     assert.equal(document.querySelector('dialog'), null);
     assert.equal(document.querySelector('form'), null);
     assert.doesNotMatch(document.body.textContent, /Защищённый список/);
@@ -164,17 +175,32 @@ test('with an active session Cancel keeps the regular leave dialog and its desti
 });
 
 test('removing the token before save uses the same expiry dialog and Exit skips the regular warning', async t => {
-  const { router, fetch } = await mount(t, editPath);
+  const { router, fetch, logoutCount } = await mount(t, editPath);
   await change('#subscription-name', 'Мой черновик');
   window.sessionStorage.removeItem(TOKEN_KEY);
   const count = fetch.mock.callCount();
   await submit();
-  assertExpiryDialog();
+  assertExpiryDialog(null);
+  assert.equal(logoutCount(), 1); // Only the manual removal above.
   assert.equal(fetch.mock.callCount(), count);
   await clickDialog('Выйти');
+  assert.equal(logoutCount(), 2);
   assert.equal(router.state.location.pathname, '/login');
   assert.equal(document.querySelector('dialog'), null);
   assert.equal(document.querySelector('form'), null);
+});
+
+test('Exit from the session expiry dialog clears the retained token exactly once', async t => {
+  const { router, logoutCount } = await mount(t, editPath);
+  await change('#subscription-name', 'Мой черновик');
+  await submit();
+  assertExpiryDialog();
+  assert.equal(logoutCount(), 0);
+  await clickDialog('Выйти');
+  assert.equal(logoutCount(), 1);
+  assert.equal(window.sessionStorage.getItem(TOKEN_KEY), null);
+  assert.equal(router.state.location.pathname, '/login');
+  assert.equal(document.querySelector('dialog'), null);
 });
 
 for (const source of ['list', 'inbox', 'both']) {
@@ -185,7 +211,7 @@ for (const source of ['list', 'inbox', 'both']) {
       list: () => refreshStarted && source !== 'inbox' ? deferred.promise : Response.json([subscription]),
       inbox: () => refreshStarted && source !== 'list' ? deferred.promise : Response.json([]),
     };
-    const { router, fetch } = await mount(t, editPath, requests);
+    const { router, fetch, logoutCount } = await mount(t, editPath, requests);
     await change('#subscription-name', 'Сохраните этот черновик');
     const field = document.querySelector('#subscription-name');
     refreshStarted = true;
@@ -193,6 +219,7 @@ for (const source of ['list', 'inbox', 'both']) {
     assert.equal(document.querySelector('dialog'), null);
     await act(() => deferred.resolve(unauthorized()));
     assertExpiryDialog();
+    assert.equal(logoutCount(), 0);
     await clickDialog('Остаться');
     const count = fetch.mock.callCount();
     await refresh();
@@ -201,16 +228,29 @@ for (const source of ['list', 'inbox', 'both']) {
     assert.equal(document.querySelector('#subscription-name'), field);
     assert.equal(field.value, 'Сохраните этот черновик');
     assert.equal(document.querySelector('dialog'), null);
+    // Even if the original field value is restored, the other route stays inaccessible.
+    await change('#subscription-name', subscription.name);
+    await act(() => router.navigate('/subscriptions'));
+    assertExpiredLeaveDialog();
+    assert.equal(router.state.location.pathname, editPath);
+    assert.equal(logoutCount(), 0);
+    assert.equal(window.sessionStorage.getItem(TOKEN_KEY), 'test-token');
+    await clickDialog('Уйти');
+    assert.equal(router.state.location.pathname, '/login');
+    assert.equal(logoutCount(), 1);
+    assert.equal(window.sessionStorage.getItem(TOKEN_KEY), null);
+    assert.doesNotMatch(document.body.textContent, /Защищённый список/);
   });
 }
 
 test('a background 401 on a clean editor logs out without a warning', async t => {
   let expired = false;
-  const { router } = await mount(t, newPath, { inbox: () => expired ? unauthorized() : Response.json([]) });
+  const { router, logoutCount } = await mount(t, newPath, { inbox: () => expired ? unauthorized() : Response.json([]) });
   assert.ok(document.querySelector('form'));
   expired = true;
   await refresh();
   assert.equal(window.sessionStorage.getItem(TOKEN_KEY), null);
+  assert.equal(logoutCount(), 1);
   assert.equal(router.state.location.pathname, '/login');
   assert.equal(document.querySelector('dialog'), null);
 });

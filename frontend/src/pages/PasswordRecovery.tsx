@@ -55,7 +55,7 @@ function RecoveryRequest({ kind, search }: { kind: 'forgot' | 'reset'; search: s
       else { setMessage(error instanceof Error ? error.message : 'Не удалось выполнить запрос. Попробуйте позже.'); setStatus('error'); }
     } finally { if (controller.current === active) pending.current = false; }
   }
-  return <PasswordRecoveryScreen kind={kind} status={status} errorMessage={message}
+  return <PasswordRecoveryScreen kind={kind} status={status} errorMessage={message} protectEmailDraft={kind === 'forgot'}
     onRetryCheck={() => { setStatus('checking'); setAttempt(value => value + 1); }} onSubmit={values => void submit(values)} />;
 }
 

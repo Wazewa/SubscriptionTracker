@@ -22,6 +22,10 @@ test('password change validation and known backend errors do not expose secrets'
   for (const patch of [{ currentPassword: '' }, { newPassword: 'short' }, { newPassword: 'old-password' }, { confirmNewPassword: '' }, { newPassword: 'я'.repeat(40) }]) assert.ok(Object.keys(validatePasswordChange({ ...valid, ...patch })).length);
   const api = createAuthApi('/api', async () => reply({ message: 'Current password is incorrect' }, 400));
   await assert.rejects(api.changePassword('token', valid), /Текущий пароль неверен/);
+  const passwordless = createAuthApi('/api', async () => reply({ message: 'Password is not set for this account' }, 400));
+  await assert.rejects(passwordless.changePassword('token', valid), (error) =>
+    error instanceof ApiError && error.status === 400 &&
+    error.message === 'Для этого аккаунта пароль ещё не установлен. Сменить его здесь нельзя. Продолжайте входить через ВК.');
   const cancelled = new AbortController(); cancelled.abort();
   await assert.rejects(api.changePassword('token', valid, cancelled.signal), { name: 'AbortError' });
   const unexpected = createAuthApi('/api', async () => reply({ message: 'not a confirmed change' }));

@@ -11,6 +11,7 @@ const messages: Record<string, string> = {
   'User with this email already exists': 'Пользователь с таким email уже зарегистрирован.',
   'Passwords do not match': 'Пароли не совпадают.',
   'Current password is incorrect': 'Текущий пароль неверен.',
+  'Password is not set for this account': 'Для этого аккаунта пароль ещё не установлен. Сменить его здесь нельзя. Продолжайте входить через ВК.',
   'New password must be different from the current one': 'Новый пароль должен отличаться от текущего.',
   'New password must be between 8 and 72 characters': 'Новый пароль должен содержать от 8 до 72 символов.',
   'Consent to personal data processing is required': 'Подтвердите согласие на обработку персональных данных.',

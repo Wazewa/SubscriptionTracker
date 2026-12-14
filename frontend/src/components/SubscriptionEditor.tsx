@@ -9,15 +9,23 @@ import SubscriptionForm from './SubscriptionForm';
 import { useToast } from '../notifications/ToastProvider';
 
 export default function SubscriptionEditor({ id }: { id?: string }) {
-  const { setDirty } = useLeaveGuard();
+  const { setDirty, sessionExpired } = useLeaveGuard();
   const navigate = useNavigate();
   const { state, isDemo, reload } = useSubscriptions();
   const [lastReady, setLastReady] = useState<Extract<typeof state, { kind: 'ready' }>>();
   useEffect(() => {
-    if (state.kind === 'ready' && (!id || state.rows.some(row => row.id === id))) setLastReady(state);
-  }, [state, id]);
+    if (sessionExpired) setLastReady(undefined);
+    else if (state.kind === 'ready' && (!id || state.rows.some(row => row.id === id))) setLastReady(state);
+  }, [state, id, sessionExpired]);
   const { notify } = useToast();
   const { pending, error, run } = useApiAction((message) => notify(`Не удалось сохранить подписку. ${message}`, { kind: 'error' }));
+  const mode = id ? 'edit' : 'create';
+  if (sessionExpired) {
+    // Keep the existing form instance, without passing cached subscriptions or categories.
+    return <SubscriptionForm key={id || 'create'} mode={mode} categories={[]} draftOnly
+      notice="Сессия истекла. Войдите снова, чтобы сохранить изменения."
+      onCancel={() => navigate('/login')} />;
+  }
   const data = state.kind === 'ready' ? state : lastReady;
   if (!data) {
     if (state.kind === 'error') return <section role="alert" className="rounded-3xl bg-white p-6"><p>{state.message}</p><button type="button" onClick={reload} className="mt-4 underline">Повторить загрузку</button></section>;
@@ -38,6 +46,6 @@ export default function SubscriptionEditor({ id }: { id?: string }) {
       navigate('/subscriptions', { replace: true });
     }
   }
-  return <SubscriptionForm key={id || 'create'} mode={id ? 'edit' : 'create'} initialSubscription={subscription}
+  return <SubscriptionForm key={id || 'create'} mode={mode} initialSubscription={subscription}
     categories={categories} pending={pending} isDemo={isDemo} notice={error || (state.kind === 'error' ? state.message : undefined)} onSubmit={save} onCancel={() => navigate('/subscriptions')} />;
 }

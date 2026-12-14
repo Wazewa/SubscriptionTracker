@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { useSessionExpiry } from '../auth/useSessionExpiry';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { createSubscriptionsApi, SubscriptionsApiError } from './api';
 import type { Category, Subscription } from './model';
@@ -7,7 +8,8 @@ import { SUBSCRIPTIONS_CHANGED } from './events';
 export type DemoScenario = 'data' | 'empty' | 'loading' | 'error';
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; rows: Subscription[]; categories: Category[] };
 export function useSubscriptions(scenario: DemoScenario = 'data') {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const expireSession = useSessionExpiry();
   const isDemo = import.meta.env.DEV && user?.isDemo === true;
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -17,11 +19,12 @@ export function useSubscriptions(scenario: DemoScenario = 'data') {
     return () => window.removeEventListener(SUBSCRIPTIONS_CHANGED, refresh);
   }, []);
   useEffect(() => {
+    if (!user) { setState({ kind: 'loading' }); return; }
     const controller = new AbortController(); let timer: number | undefined;
     setState({ kind: 'loading' });
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
-      if (error instanceof SubscriptionsApiError && error.status === 401) { logout(); return; }
+      if (error instanceof SubscriptionsApiError && error.status === 401) { expireSession(); return; }
       setState({ kind: 'error', message: error instanceof Error ? error.message : 'Не удалось загрузить подписки.' });
     };
     if (isDemo) {
@@ -40,6 +43,6 @@ export function useSubscriptions(scenario: DemoScenario = 'data') {
       }).catch(fail);
     }
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [isDemo, user?.email, scenario, attempt, logout]);
+  }, [isDemo, user, scenario, attempt, expireSession]);
   return { state, isDemo, reload: () => setAttempt((value) => value + 1) };
 }

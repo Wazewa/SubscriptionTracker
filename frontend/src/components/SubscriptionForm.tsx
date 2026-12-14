@@ -10,11 +10,12 @@ type Props = {
   initialSubscription?: Subscription;
   mode: 'create' | 'edit';
   onCancel: () => void;
-  onSubmit: (values: FormValues) => void;
+  onSubmit?: (values: FormValues) => void;
   notice?: string;
   categories: Category[];
   pending?: boolean;
   isDemo?: boolean;
+  draftOnly?: boolean;
 };
 
 const inputClass =
@@ -29,11 +30,14 @@ export default function SubscriptionForm({
   categories,
   pending = false,
   isDemo = false,
+  draftOnly = false,
 }: Props) {
   const [initial] = useState(() => initialFormValues(initialSubscription));
   const [values, setValues] = useState<FormValues>(initial);
+  const [categoryLabel, setCategoryLabel] = useState(() =>
+    categories.find(category => category.id === initial.category)?.name ?? initialSubscription?.category ?? '');
   useUnsavedChanges((Object.keys(initial) as (keyof FormValues)[]).some(field =>
-    (field !== 'periodDays' || values.period === 'custom') && values[field] !== initial[field]));
+    (field !== 'periodDays' || values.period === 'custom') && values[field] !== initial[field]), true);
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState('');
@@ -54,7 +58,7 @@ export default function SubscriptionForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || draftOnly || !onSubmit) return;
 
     const validationErrors = validateSubscriptionForm(values, categories);
     setErrors(validationErrors);
@@ -70,10 +74,10 @@ export default function SubscriptionForm({
   return (
     <section className="w-full min-w-0">
 
-      {showStatus && statusSubscription && <SubscriptionStatusDialog key={statusSubscription.id} isDemo={isDemo} subscription={statusSubscription} onSaved={setSavedSubscription} onClose={() => setShowStatus(false)} />}
+      {!draftOnly && showStatus && statusSubscription && <SubscriptionStatusDialog key={statusSubscription.id} isDemo={isDemo} subscription={statusSubscription} onSaved={setSavedSubscription} onClose={() => setShowStatus(false)} />}
       <div className="w-full max-w-[680px] rounded-3xl border border-[#e3e7df] bg-white p-5 shadow-sm sm:p-8">
         {isDemo && <p className="mb-5 rounded-xl bg-[#eef4e9] p-3 text-sm text-[#285d25]">Демо-режим: изменения не сохраняются на сервере.</p>}
-        {!categories.length && <p role="status" className="mb-5 text-sm">В справочнике нет категорий. Сохранение недоступно, пока backend не заполнит справочник.</p>}
+        {!draftOnly && !categories.length && <p role="status" className="mb-5 text-sm">В справочнике нет категорий. Сохранение недоступно, пока backend не заполнит справочник.</p>}
         <form className="space-y-5" onSubmit={handleSubmit} noValidate aria-busy={pending}>
           <fieldset disabled={pending} className="min-w-0 space-y-5">
           <div>
@@ -164,11 +168,17 @@ export default function SubscriptionForm({
               id="subscription-category"
               className={inputClass}
               value={values.category}
-              onChange={(event) => update('category', event.target.value)}
+              disabled={draftOnly}
+              onChange={(event) => {
+                const id = event.target.value;
+                setCategoryLabel(categories.find(category => category.id === id)?.name ?? '');
+                update('category', id);
+              }}
               aria-invalid={Boolean(errors.category)}
               aria-describedby={errors.category ? 'category-error' : undefined}
             >
               <option value="">Выберите категорию</option>
+              {draftOnly && values.category && <option value={values.category}>{categoryLabel}</option>}
               {initialSubscription && !categories.some((item) => item.id === values.category) && values.category && <option value={values.category} disabled>{initialSubscription.category} — недоступна</option>}
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>{category.name}</option>
@@ -177,7 +187,7 @@ export default function SubscriptionForm({
             {errors.category && <p id="category-error" role="alert" className="mt-1 text-sm text-red-600">{errors.category}</p>}
           </div>
 
-          {statusSubscription && <div><span className="block text-sm font-semibold text-[#285d25]">Статус</span><button type="button" className="inbox-read-button mt-2" onClick={() => setShowStatus(true)}>{subscriptionStatusLabels[statusSubscription.status]} · Изменить</button><p className="mt-2 text-xs text-[#687468]">Статус сохраняется отдельно. Изменения остальных полей сохраняются кнопкой «Сохранить изменения».</p></div>}
+          {!draftOnly && statusSubscription && <div><span className="block text-sm font-semibold text-[#285d25]">Статус</span><button type="button" className="inbox-read-button mt-2" onClick={() => setShowStatus(true)}>{subscriptionStatusLabels[statusSubscription.status]} · Изменить</button><p className="mt-2 text-xs text-[#687468]">Статус сохраняется отдельно. Изменения остальных полей сохраняются кнопкой «Сохранить изменения».</p></div>}
           {message && (
             <p role="status" className="text-sm text-red-600">{message}</p>
           )}
@@ -186,7 +196,7 @@ export default function SubscriptionForm({
           <div className="flex flex-col gap-3 pt-2 sm:flex-row">
             <button
               type="submit"
-              disabled={pending || !categories.length}
+              disabled={pending || draftOnly || !categories.length}
               className="w-full rounded-full bg-[#389f6b] px-6 py-3 font-semibold text-white transition hover:bg-[#2e8c5c] focus:outline-none focus:ring-2 focus:ring-[#389f6b] focus:ring-offset-2 sm:flex-1"
             >
               {pending ? 'Сохраняем…' : mode === 'create' ? 'Сохранить' : 'Сохранить изменения'}

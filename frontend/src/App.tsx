@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
-import { UnsavedChangesProvider } from './components/UnsavedChanges';
+import { UnsavedChangesProvider, useLeaveGuard } from './components/UnsavedChanges';
 import AppLayout from './components/AppLayout';
 import Login from './pages/Login';
 import PasswordRecovery from './pages/PasswordRecovery';
@@ -16,11 +16,12 @@ import { ToastProvider } from './notifications/ToastProvider';
 
 const PasswordRecoveryPreview = import.meta.env.DEV ? lazy(() => import('./pages/PasswordRecoveryPreview')) : null;
 
-function ProtectedRoute() {
+export function ProtectedRoute() {
   const { user, loading } = useAuth();
+  const { sessionExpired } = useLeaveGuard();
   const location = useLocation();
   if (loading) return <p role="status" className="p-8">Проверяем сессию…</p>;
-  return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  return user || sessionExpired ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 }
 
 function PublicRoute() {

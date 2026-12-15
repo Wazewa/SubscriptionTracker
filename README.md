@@ -6,8 +6,6 @@
 
 - `backend/` — Spring Boot API
 - `frontend/` — UI
-- `ml/` — ML-сервис
-- `docs/` — документация, ADR, ERD, глоссарий
 - `tests/` — e2e тесты
 
 ## Клонирование

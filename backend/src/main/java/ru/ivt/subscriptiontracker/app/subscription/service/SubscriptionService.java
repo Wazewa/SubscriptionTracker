@@ -101,8 +101,12 @@ public class SubscriptionService {
             throw new IllegalArgumentException("Subscription has no payment to confirm");
         }
 
+        // Досрочная оплата не должна сдвигать расписание: период считается от плановой даты.
+        // Просроченную подписку по-прежнему отсчитываем от сегодняшнего дня.
+        LocalDate plannedDate = subscription.getNextPaymentDate();
+        boolean unpaidOrOverdue = SubscriptionStatus.UNPAID.name().equals(status) || plannedDate.isBefore(today);
         subscription.setNextPaymentDate(
-                SubscriptionBillingCalculator.paymentDate(subscription, today, 1)
+                SubscriptionBillingCalculator.paymentDate(subscription, unpaidOrOverdue ? today : plannedDate, 1)
         );
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
 

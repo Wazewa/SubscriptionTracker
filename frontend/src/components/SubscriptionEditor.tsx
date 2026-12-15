@@ -29,7 +29,7 @@ export default function SubscriptionEditor({ id }: { id?: string }) {
   async function save(values: FormValues) {
     const result = await run(async (token, signal) => {
       const api = createSubscriptionsApi(import.meta.env.VITE_API_BASE_URL || '/api');
-      const payload = subscriptionPayload(values, categories);
+      const payload = subscriptionPayload(values, categories, subscription?.nextPaymentDate);
       return id ? api.update(token, id, payload, categories, signal) : api.create(token, payload, categories, signal);
     });
     if (result) {

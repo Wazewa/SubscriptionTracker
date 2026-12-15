@@ -28,9 +28,8 @@ public record SubscriptionRequest(
         @NotNull(message = "Currency is required")
         Currency currency,
 
-        @Schema(description = "Дата следующего платежа (сегодня или в будущем)", example = "2026-11-01", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Дата следующего платежа (при создании: сегодня или в будущем; при изменении подписки проверяется, только если дата изменена)", example = "2026-11-01", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Next payment date is required")
-        @FutureOrPresent(message = "Next payment date must be today or in the future")
         LocalDate nextPaymentDate,
 
         @Schema(description = "Периодичность", example = "CUSTOM", requiredMode = Schema.RequiredMode.REQUIRED)

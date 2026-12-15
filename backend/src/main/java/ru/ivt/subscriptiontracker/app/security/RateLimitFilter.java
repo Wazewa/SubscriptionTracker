@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +57,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         boolean auth = AUTH_PATHS.contains(request.getRequestURI());
         int limit = auth ? authLimit : apiLimit;
-        String key = (auth ? "auth:" : "api:") + request.getRemoteAddr();
+        String key = (auth ? "auth:" : "api:") + resolveClientIp(request);
         long now = System.currentTimeMillis();
 
         if (windows.size() > 10_000) {
@@ -82,6 +85,80 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor != null) {
+            for (String part : forwardedFor.split(",")) {
+                String ip = normalizeIp(part);
+                if (ip != null) {
+                    return ip;
+                }
+            }
+        }
+
+        String realIp = normalizeIp(request.getHeader("X-Real-IP"));
+        if (realIp != null) {
+            return realIp;
+        }
+
+        return request.getRemoteAddr();
+    }
+
+    private String normalizeIp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+
+        String candidate = raw.trim();
+        if (candidate.isEmpty() || "unknown".equalsIgnoreCase(candidate)) {
+            return null;
+        }
+
+        if (candidate.startsWith("[")) {
+            int closingBracket = candidate.indexOf(']');
+            if (closingBracket > 1) {
+                candidate = candidate.substring(1, closingBracket);
+            }
+        } else if (candidate.indexOf(':') == candidate.lastIndexOf(':')
+                && candidate.indexOf('.') > 0) {
+            int colon = candidate.indexOf(':');
+            if (candidate.substring(colon + 1).matches("\\d{1,5}")) {
+                candidate = candidate.substring(0, colon);
+            }
+        }
+
+        return isIpLiteral(candidate) ? candidate : null;
+    }
+
+    private boolean isIpLiteral(String value) {
+        if (value.indexOf(':') >= 0) {
+            if (!value.matches("[0-9a-fA-F:.]+")) {
+                return false;
+            }
+            try {
+                return InetAddress.getByName(value) instanceof Inet6Address;
+            } catch (UnknownHostException exception) {
+                return false;
+            }
+        }
+
+        String[] parts = value.split("\\.", -1);
+        if (parts.length != 4) {
+            return false;
+        }
+
+        for (String part : parts) {
+            if (part.isEmpty() || part.length() > 3
+                    || !part.chars().allMatch(Character::isDigit)) {
+                return false;
+            }
+            if (Integer.parseInt(part) > 255) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static final class Window {

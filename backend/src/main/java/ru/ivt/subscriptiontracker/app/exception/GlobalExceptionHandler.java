@@ -14,6 +14,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import ru.ivt.subscriptiontracker.app.auth.exception.*;
 import ru.ivt.subscriptiontracker.app.dto.response.ApiError;
 import ru.ivt.subscriptiontracker.app.notification.exception.NotificationNotFoundException;
+import ru.ivt.subscriptiontracker.app.notification.exception.TelegramChatNotFoundException;
+import ru.ivt.subscriptiontracker.app.notification.exception.TelegramNotConfiguredException;
+import ru.ivt.subscriptiontracker.app.notification.exception.TelegramUnavailableException;
 import ru.ivt.subscriptiontracker.app.subscription.exception.SubscriptionNotFoundException;
 import ru.ivt.subscriptiontracker.app.user.exception.UserAlreadyExistsException;
 import ru.ivt.subscriptiontracker.app.user.exception.UserNotFoundException;
@@ -49,6 +52,30 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotificationNotFoundException.class)
     public ResponseEntity<ApiError> handleNotificationNotFound(NotificationNotFoundException exception) {
         return buildError(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(TelegramNotConfiguredException.class)
+    public ResponseEntity<ApiError> handleTelegramNotConfigured(
+            TelegramNotConfiguredException exception
+    ) {
+        log.warn("Telegram is not configured: {}", exception.getMessage());
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    @ExceptionHandler(TelegramChatNotFoundException.class)
+    public ResponseEntity<ApiError> handleTelegramChatNotFound(
+            TelegramChatNotFoundException exception
+    ) {
+        log.warn("Telegram chat not found: {}", exception.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(TelegramUnavailableException.class)
+    public ResponseEntity<ApiError> handleTelegramUnavailable(
+            TelegramUnavailableException exception
+    ) {
+        log.warn("Telegram unavailable: {}", exception.getMessage());
+        return buildError(HttpStatus.BAD_GATEWAY, exception.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

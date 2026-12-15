@@ -178,6 +178,8 @@ class SubscriptionServiceTest {
             LocalDate expected = switch (period) {
                 case WEEKLY -> today.plusWeeks(1);
                 case MONTHLY -> today.plusMonths(1);
+                case QUARTERLY -> today.plusMonths(3);
+                case SEMI_ANNUALLY -> today.plusMonths(6);
                 case YEARLY -> today.plusYears(1);
                 case CUSTOM -> today.plusDays(90);
             };

@@ -99,6 +99,12 @@ class SubscriptionRequestTest {
     }
 
     @Test
+    void quarterlyAndSemiAnnualRequestsWithoutPeriodDaysAreValid() {
+        assertThat(validator.validate(request(PeriodType.QUARTERLY, null))).isEmpty();
+        assertThat(validator.validate(request(PeriodType.SEMI_ANNUALLY, null))).isEmpty();
+    }
+
+    @Test
     void nonCustomRequestWithPeriodDaysIsRejected() {
         Set<ConstraintViolation<SubscriptionRequest>> violations =
                 validator.validate(request(PeriodType.MONTHLY, 30));

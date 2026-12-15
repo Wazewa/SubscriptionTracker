@@ -5,10 +5,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import ru.ivt.subscriptiontracker.app.category.repository.CategoryRepository;
 import ru.ivt.subscriptiontracker.app.login.BaseApiTest;
 import ru.ivt.subscriptiontracker.app.notification.entity.NotificationEntity;
 import ru.ivt.subscriptiontracker.app.notification.entity.NotificationType;
+import ru.ivt.subscriptiontracker.app.notification.exception.TelegramChatNotFoundException;
+import ru.ivt.subscriptiontracker.app.notification.exception.TelegramUnavailableException;
+import ru.ivt.subscriptiontracker.app.notification.service.TelegramClient;
 import ru.ivt.subscriptiontracker.app.notification.repository.NotificationRepository;
 import ru.ivt.subscriptiontracker.app.subscription.entity.Currency;
 import ru.ivt.subscriptiontracker.app.subscription.entity.PeriodType;
@@ -23,8 +27,11 @@ import java.util.Map;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 
 @DisplayName("Интеграционные тесты уведомлений (/api/notifications)")
 class NotificationIntegrationTest extends BaseApiTest {
@@ -43,6 +50,9 @@ class NotificationIntegrationTest extends BaseApiTest {
 
     @Autowired
     private CategoryRepository categoryRepository;
+
+    @MockitoBean
+    private TelegramClient telegramClient;
 
     @BeforeEach
     void registerAndLogin() {
@@ -201,5 +211,53 @@ class NotificationIntegrationTest extends BaseApiTest {
                 .body(Map.of("message", "Привет из теста"))
                 .when().post("/api/notifications/telegram/send")
                 .then().statusCode(204);
+    }
+
+    @Test
+    @DisplayName("PUT /api/notifications/settings/telegram отклоняет непроверенный chatId")
+    void rejectsUnknownTelegramChat() {
+        doThrow(new TelegramChatNotFoundException("Telegram chat not found"))
+                .when(telegramClient).verifyChat("1");
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("telegramChatId", "1"))
+                .when().put("/api/notifications/settings/telegram")
+                .then().statusCode(400)
+                .body("message", equalTo("Telegram chat not found"));
+
+        assertThat(userRepository.findByEmailIgnoreCase(email).orElseThrow()
+                .getTelegramChatId()).isNull();
+    }
+
+    @Test
+    @DisplayName("POST /api/notifications/telegram/send возвращает ошибку при неудачной отправке")
+    void returnsErrorWhenTelegramDeliveryFails() {
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("telegramChatId", "123456789"))
+                .when().put("/api/notifications/settings/telegram")
+                .then().statusCode(204);
+
+        doThrow(new TelegramUnavailableException("Failed to send Telegram message"))
+                .when(telegramClient).sendOrThrow(anyString(), anyString());
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("message", "Привет из теста"))
+                .when().post("/api/notifications/telegram/send")
+                .then().statusCode(502)
+                .body("message", equalTo("Failed to send Telegram message"));
+    }
+
+    @Test
+    @DisplayName("POST /api/notifications/telegram/send без chatId возвращает 400")
+    void rejectsSendWithoutTelegramChat() {
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("message", "Привет из теста"))
+                .when().post("/api/notifications/telegram/send")
+                .then().statusCode(400)
+                .body("message", equalTo("Telegram chat ID is not configured"));
     }
 }

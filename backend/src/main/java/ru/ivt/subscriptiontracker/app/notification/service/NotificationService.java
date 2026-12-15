@@ -9,6 +9,7 @@ import ru.ivt.subscriptiontracker.app.notification.dto.NotificationReadResponse;
 import ru.ivt.subscriptiontracker.app.notification.dto.NotificationResponse;
 import ru.ivt.subscriptiontracker.app.notification.entity.NotificationEntity;
 import ru.ivt.subscriptiontracker.app.notification.exception.NotificationNotFoundException;
+import ru.ivt.subscriptiontracker.app.notification.exception.TelegramChatNotFoundException;
 import ru.ivt.subscriptiontracker.app.notification.repository.NotificationRepository;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.user.entity.User;
@@ -98,13 +99,22 @@ public class NotificationService {
 
     public void sendToTelegram(String message) {
         User user = getCurrentUser();
-        telegramClient.send(user.getTelegramChatId(), message);
+        if (user.getTelegramChatId() == null || user.getTelegramChatId().isBlank()) {
+            throw new TelegramChatNotFoundException("Telegram chat ID is not configured");
+        }
+        telegramClient.sendOrThrow(user.getTelegramChatId(), message);
     }
 
     @Transactional
     public void updateTelegramChatId(String chatId) {
         User user = getCurrentUser();
-        user.setTelegramChatId(chatId);
+        String normalizedChatId = chatId == null ? null : chatId.trim();
+        if (normalizedChatId == null || normalizedChatId.isEmpty()) {
+            user.setTelegramChatId(null);
+        } else {
+            telegramClient.verifyChat(normalizedChatId);
+            user.setTelegramChatId(normalizedChatId);
+        }
         userRepository.save(user);
         log.info("Telegram chatId обновлён для user={}", user.getEmail());
     }

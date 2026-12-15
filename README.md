@@ -10,119 +10,17 @@
 
 ## Клонирование
 
-git clone https://ssau.saas.sferaplatform.ru/app/sourcecode/api/tp_ivt_team9_2026/tp_ivt_team9_2026.git
-cd tp_ivt_team9_2026
+git clone https://github.com/Wazewa/SubscriptionTracker.git
+cd SubscriptionTracker
 
 ## Требования
 
 - Docker Desktop (или Docker Engine + Docker Compose)
 - Git
 - Node.js 22.12+ (ветка 22) и npm — для разработки frontend без Docker
+- JDK 25 — для локального запуска backend и тестов
 
 ## Запуск
-
-### Настройка синхронизации с GitHub
-
-Необходимо, чтобы отправлялись изменения одновременно и в "Сфера.Код", и в GitHub, выполните эти команды **один раз** после клонирования:
-
-```sh
-# 1. Добавляем адрес Сферы как первый и GitHub как второй push-URL (не меняя основной origin)
-git remote set-url --add --push origin https://ssau.saas.sferaplatform.ru/app/sourcecode/api/tp_ivt_team9_2026/tp_ivt_team9_2026.git
-git remote set-url --add --push origin https://github.com/Wazewa/SubscriptionTracker
-
-# 2. Проверяем, что теперь два адреса для push
-git remote -v
-```
-
-## Публикация изменений в Сфере и GitHub
-
-В проекте используются два удалённых Git-репозитория:
-
-- **Сфера.Код (`origin`)** — основной репозиторий, в котором ведётся разработка и хранится исходная история изменений.
-- **GitHub (`github`)** — репозиторий для CI/CD и работы с Pull Request.
-
-Поскольку история веток `master` в Sphere и GitHub может различаться, для публикации изменений используются специальные
-скрипты. Они обеспечивают перенос изменений между репозиториями без необходимости вручную выполнять `cherry-pick`.
-
-### 1. Первоначальная подготовка GitHub Pull Request
-
-Для каждой новой задачи первоначальную подготовку GitHub-ветки необходимо выполнить **один раз**.
-
-После создания исходной ветки и реализации первых изменений разработчик выполняет:
-
-```bash
-git add .
-git commit -m "feat: implement new task"
-./scripts/prepare-github-pr.sh
-```
-
-Скрипт `prepare-github-pr.sh`:
-
-- проверяет настройки удалённых репозиториев и состояние рабочей копии;
-- получает актуальные данные из Sphere и GitHub;
-- проверяет соответствие базовых деревьев `master`;
-- создаёт отдельную локальную ветку с префиксом `github-pr/` на основе GitHub `master`;
-- переносит изменения исходной ветки в подготовленную ветку;
-- создаёт коммит и публикует исходную ветку в Sphere, а подготовленную — в GitHub.
-
-После успешного выполнения разработчик создаёт Pull Request на GitHub, направленный в `master`.
-
-**Важно:** повторно запускать `prepare-github-pr.sh` для уже подготовленной задачи не требуется.
-
-### 2. Последующая публикация изменений
-
-После первоначальной подготовки Pull Request дальнейшая разработка продолжается в исходной ветке Sphere.
-
-Каждый раз, когда разработчик хочет опубликовать новые изменения в обоих репозиториях, он выполняет:
-
-```bash
-git add .
-git commit -m "fix: address review comments"
-./scripts/push-both.sh
-```
-
-Скрипт `push-both.sh`:
-
-- проверяет состояние исходной ветки и удалённых репозиториев;
-- получает актуальные данные из Sphere и GitHub;
-- проверяет возможность безопасной публикации изменений;
-- отправляет новые коммиты исходной ветки в Sphere;
-- определяет последний синхронизированный коммит по метке `Source-Commit` в истории GitHub-ветки;
-- переносит только изменения, появившиеся после последней синхронизации;
-- создаёт коммит в подготовленной GitHub-ветке и отправляет его в существующую ветку Pull Request.
-
-Таким образом, существующий Pull Request автоматически обновляется при публикации новых изменений.
-
-Скрипт не требует ручного переключения между исходной и подготовленной ветками.
-
-### 3. Обработка ошибок и ограничения
-
-При работе со скриптами необходимо учитывать следующие правила:
-
-- Перед запуском изменения должны быть закоммичены, рабочая копия должна быть чистой.
-- Для одной задачи `prepare-github-pr.sh` запускается только один раз.
-- `push-both.sh` используется для всех последующих публикаций изменений.
-- Скрипты не используют принудительную отправку (`git push --force`).
-- При обнаружении расхождения истории, конфликтов или некорректного состояния веток публикация прекращается.
-- Если отправка в Sphere прошла успешно, но отправка в GitHub завершилась ошибкой, подготовленный локальный коммит
-- сохраняется. После устранения причины ошибки можно повторно запустить `push-both.sh`.
-
-**Не рекомендуется использовать обычную команду `git push origin` для публикации изменений:** у `origin` настроено
-несколько адресов отправки, а история Sphere и GitHub различается. Для корректной публикации необходимо
-использовать предусмотренные скрипты.
-
-### 4. Краткая последовательность действий
-
-| Ситуация | Действие |
-|---|---|
-| Начало новой задачи | Создать исходную ветку |
-| Первая публикация задачи | Запустить `prepare-github-pr.sh` |
-| Создание Pull Request | Создать PR на GitHub |
-| Последующие изменения | Выполнить `git add`, `git commit`, запустить `push-both.sh` |
-| Обновление существующего PR | Выполняется автоматически при успешной публикации |
-
-**Основное правило:** `prepare-github-pr.sh` — первоначальная подготовка Pull Request; `push-both.sh` — публикация
-всех последующих изменений в Sphere и GitHub.
 
 ### Первый запуск
 
@@ -137,7 +35,7 @@ cp .env.example .env
 3. Запусти одной командой
 
 ```sh
- `docker compose up --build`
+ docker compose up --build
 ```
 
 Frontend доступен на http://localhost:3000, backend — на http://localhost:8080, health -
@@ -219,17 +117,34 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 
 ## Структура backend
 
-Пакеты — по фичам:
+## Структура backend
 
-- `auth/` — регистрация, логин, JWT, DTO, exceptions
-- `user/` — entity `User`, репозиторий, exceptions
-- `config/` — `SecurityConfig`, `OpenApiConfig`
-- `security/` — `JwtAuthenticationFilter`, `CurrentUserService`
-- `exception/` — `GlobalExceptionHandler`
-- `dto/response/` — общие DTO (`ApiError`)
-- `category/` — справочник категорий (Entity, Service, Controller)
-- `subscription/` — CRUD подписок (Entity, Mapper, Service, Controller)
+Код организован по функциональным пакетам. Внутри них используются слои:
 
+- `controller/` — HTTP-эндпоинты, валидация запросов и возврат DTO.
+- `service/` — бизнес-логика и транзакции.
+- `repository/` — доступ к данным.
+- `entity/`, `dto/`, `mapper/`, `exception/` — сущности, контракты API, преобразование и ошибки.
+
+Контроллеры не содержат бизнес-логики: они вызывают сервисы и возвращают DTO. HTTP-статусы
+задаются через `@ResponseStatus`, ошибки централизованно обрабатывает `GlobalExceptionHandler`.
+
+Пакеты:
+
+- `auth/` — регистрация, вход, JWT, восстановление пароля, VK ID.
+- `user/` — пользователь и его внешние идентификаторы.
+- `category/` — справочник категорий.
+- `subscription/` — подписки, статусы и расчёт платёжного расписания
+  (`schedule/SubscriptionBillingCalculator`).
+- `dashboard/` — агрегация расходов (`service/CategoryExpenseCalculator`).
+- `notification/` — уведомления, Telegram, планировщик и платёжный жизненный цикл
+  (`service/PaymentNotificationService`).
+- `security/` — JWT-фильтр, текущий пользователь, rate limiting.
+- `config/` — безопасность, OpenAPI, асинхронность.
+- `exception/` — `GlobalExceptionHandler`.
+- `dto/response/` — общие ответы ошибок (`ApiError`).
+- `controller/` — healthcheck.
+  
 ## Порты
 
 | Сервис     | Порт хоста |
@@ -248,7 +163,7 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 #### Требования
 
 - Установленная **Java 25** (проверить: `java -version`).
-- Запущенный backend и база данных (например, через `docker compose up -d`).
+- Запущенный Docker: тесты используют **Testcontainers** и поднимают PostgreSQL в контейнере.
 
 #### Запуск
 
@@ -266,7 +181,7 @@ mvn test
 mvn test -Dtest=AuthIntegrationTest
 
 # Только healthcheck
-mvn test -Dtest=HealthApiTest
+mvn test -Dtest=HealthTest
 ```
 
 ## CI/CD
@@ -395,9 +310,11 @@ CD-пайплайны запускаются автоматически посл
 **Готово:**
 
 - Структура монорепозитория
-- Spring Boot backend — регистрация, логин, JWT, `/me`
-- React frontend — меню, роутинг, экран логина
-- Docker Compose — backend + frontend + PostgreSQL
+- Backend: регистрация и вход (email/пароль, VK ID), JWT, восстановление пароля,
+  подписки и категории, дашборд, уведомления и Telegram, подтверждение оплаты
+- Frontend: авторизация, восстановление пароля, дашборд, подписки, уведомления, настройки
+- Docker Compose — backend + frontend + PostgreSQL + Mailpit
+- CI/CD — GitHub Actions и Cloud.ru Container Apps
 - Правила работы в [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## Базы данных
@@ -417,7 +334,3 @@ CD-пайплайны запускаются автоматически посл
 `ON DELETE CASCADE`.
 
 Файлы миграций расположены по пути: `backend/src/main/resources/db/migration/`.
-
-## Что появится в ближайшее время
-
-- Полноценные уведомления

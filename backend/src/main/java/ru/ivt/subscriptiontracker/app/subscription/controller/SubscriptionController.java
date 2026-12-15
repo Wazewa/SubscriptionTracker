@@ -10,7 +10,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
@@ -34,8 +33,8 @@ public class SubscriptionController {
             @ApiResponse(responseCode = "401", description = "Требуется авторизация")
     })
     @GetMapping("/me")
-    public ResponseEntity<List<SubscriptionResponse>> getMySubscriptions() {
-        return ResponseEntity.ok(subscriptionService.findMySubscriptions());
+    public List<SubscriptionResponse> getMySubscriptions() {
+        return subscriptionService.findMySubscriptions();
     }
 
     @Operation(summary = "Создать подписку", description = "Создает новую подписку для текущего пользователя")
@@ -46,10 +45,10 @@ public class SubscriptionController {
             @ApiResponse(responseCode = "404", description = "Указанная категория не найдена")
     })
     @PostMapping
-    public ResponseEntity<SubscriptionResponse> createSubscription(
+    @ResponseStatus(HttpStatus.CREATED)
+    public SubscriptionResponse createSubscription(
             @Valid @RequestBody SubscriptionRequest subscriptionRequest) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(subscriptionService.createSubscription(subscriptionRequest));
+        return subscriptionService.createSubscription(subscriptionRequest);
     }
 
     @Operation(summary = "Обновить подписку", description = "Обновляет данные существующей подписки текущего пользователя. " +
@@ -61,11 +60,11 @@ public class SubscriptionController {
             @ApiResponse(responseCode = "404", description = "Подписка или категория не найдены")
     })
     @PutMapping("/{id}")
-    public ResponseEntity<SubscriptionResponse> updateMySubscriptions(
+    public SubscriptionResponse updateMySubscriptions(
             @Parameter(description = "ID подписки", example = "1")
             @PathVariable Long id,
             @Valid @RequestBody SubscriptionRequest subscriptionRequest) {
-        return ResponseEntity.ok(subscriptionService.updateMySubscriptions(id, subscriptionRequest));
+        return subscriptionService.updateMySubscriptions(id, subscriptionRequest);
     }
 
     @Operation(summary = "Подтвердить оплату подписки", description = "Подтверждает оплату неоплаченной подписки "
@@ -79,10 +78,10 @@ public class SubscriptionController {
             @ApiResponse(responseCode = "404", description = "Подписка не найдена")
     })
     @PostMapping("/{id}/confirm-payment")
-    public ResponseEntity<SubscriptionResponse> confirmPayment(
+    public SubscriptionResponse confirmPayment(
             @Parameter(description = "ID подписки", example = "1")
             @PathVariable Long id) {
-        return ResponseEntity.ok(subscriptionService.confirmPayment(id));
+        return subscriptionService.confirmPayment(id);
     }
 
     @Operation(summary = "Изменить статус подписки", description = """
@@ -97,9 +96,9 @@ public class SubscriptionController {
             @ApiResponse(responseCode = "404", description = "Подписка не найдена")
     })
     @PatchMapping("/{id}/status")
-    public ResponseEntity<SubscriptionResponse> updateStatus(
+    public SubscriptionResponse updateStatus(
             @PathVariable Long id, @Valid @RequestBody StatusRequest request) {
-        return ResponseEntity.ok(subscriptionService.updateStatus(id, request.status()));
+        return subscriptionService.updateStatus(id, request.status());
     }
 
     public record StatusRequest(@NotNull SubscriptionStatus status) {}
@@ -111,10 +110,10 @@ public class SubscriptionController {
             @ApiResponse(responseCode = "404", description = "Подписка не найдена")
     })
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteMySubscriptions(
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMySubscriptions(
             @Parameter(description = "ID подписки", example = "1")
             @PathVariable Long id) {
         subscriptionService.deleteMySubscriptions(id);
-        return ResponseEntity.noContent().build();
     }
 }

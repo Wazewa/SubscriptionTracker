@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import ru.ivt.subscriptiontracker.app.auth.dto.AuthResponse;
@@ -39,12 +38,11 @@ public class AuthController {
             "при помощи почты и пароля")
     @SecurityRequirements
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(
+    @ResponseStatus(HttpStatus.CREATED)
+    public UserResponse register(
             @Valid @RequestBody RegisterRequest request
     ) {
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(authService.register(request));
+        return authService.register(request);
     }
 
     @ApiResponses({
@@ -56,10 +54,10 @@ public class AuthController {
             "при помощи почты и пароля")
     @SecurityRequirements
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(
+    public AuthResponse login(
             @Valid @RequestBody LoginRequest request
     ) {
-        return ResponseEntity.ok(authService.login(request));
+        return authService.login(request);
     }
 
     @Operation(summary = "Получить текущего пользователя", description = "Возвращает данные профиля " +
@@ -70,12 +68,10 @@ public class AuthController {
     })
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/me")
-    public ResponseEntity<UserResponse> me(
+    public UserResponse me(
             Authentication authentication
     ) {
-        return ResponseEntity.ok(
-                authService.getCurrentUser(authentication.getName())
-        );
+        return authService.getCurrentUser(authentication.getName());
     }
 
     @ApiResponses({
@@ -85,12 +81,12 @@ public class AuthController {
     @Operation(summary = "Сменить пароль пользователя", description = "Меняет пароль пользователя")
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/change-password")
-    public ResponseEntity<Void> changePassword(
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(
             Authentication authentication,
             @Valid @RequestBody ChangePasswordRequest request
     ) {
         authService.changePassword(authentication.getName(), request);
-        return ResponseEntity.noContent().build();
     }
 
 }

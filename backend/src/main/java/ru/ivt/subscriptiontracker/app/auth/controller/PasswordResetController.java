@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import ru.ivt.subscriptiontracker.app.auth.dto.ForgotPasswordRequest;
 import ru.ivt.subscriptiontracker.app.auth.dto.ResetPasswordRequest;
@@ -43,9 +43,9 @@ public class PasswordResetController {
     })
     @SecurityRequirements
     @PostMapping("/forgot-password")
-    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.email());
-        return ResponseEntity.accepted().build();
     }
 
     @Operation(
@@ -64,9 +64,9 @@ public class PasswordResetController {
     })
     @SecurityRequirements
     @PostMapping("/reset-password/validate")
-    public ResponseEntity<Void> validateResetToken(@Valid @RequestBody ValidateResetTokenRequest request) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void validateResetToken(@Valid @RequestBody ValidateResetTokenRequest request) {
         passwordResetService.validateToken(request.token());
-        return ResponseEntity.noContent().build();
     }
 
     @Operation(
@@ -85,8 +85,8 @@ public class PasswordResetController {
     })
     @SecurityRequirements
     @PostMapping("/reset-password")
-    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordResetService.resetPassword(request.token(), request.newPassword());
-        return ResponseEntity.noContent().build();
     }
 }

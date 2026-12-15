@@ -153,6 +153,8 @@ public class SubscriptionService {
         long periods = switch (subscription.getPeriod()) {
             case WEEKLY -> ChronoUnit.WEEKS.between(anchor, today);
             case MONTHLY -> ChronoUnit.MONTHS.between(anchor, today);
+            case QUARTERLY -> ChronoUnit.MONTHS.between(anchor, today) / 3;
+            case SEMI_ANNUALLY -> ChronoUnit.MONTHS.between(anchor, today) / 6;
             case YEARLY -> ChronoUnit.YEARS.between(anchor, today);
             case CUSTOM -> ChronoUnit.DAYS.between(anchor, today) / customPeriodDays(subscription);
         };
@@ -166,6 +168,8 @@ public class SubscriptionService {
         return switch (subscription.getPeriod()) {
             case WEEKLY -> anchor.plusWeeks(periods);
             case MONTHLY -> anchor.plusMonths(periods);
+            case QUARTERLY -> anchor.plusMonths(periods * 3);
+            case SEMI_ANNUALLY -> anchor.plusMonths(periods * 6);
             case YEARLY -> anchor.plusYears(periods);
             case CUSTOM -> anchor.plusDays(periods * customPeriodDays(subscription));
         };

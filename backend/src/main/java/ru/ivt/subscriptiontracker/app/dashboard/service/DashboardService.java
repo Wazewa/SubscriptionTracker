@@ -186,6 +186,18 @@ public class DashboardService {
 
             case MONTHLY -> amount;
 
+            case QUARTERLY -> amount.divide(
+                    BigDecimal.valueOf(3),
+                    2,
+                    RoundingMode.HALF_UP
+            );
+
+            case SEMI_ANNUALLY -> amount.divide(
+                    BigDecimal.valueOf(6),
+                    2,
+                    RoundingMode.HALF_UP
+            );
+
             case YEARLY -> amount.divide(
                     MONTHS_IN_YEAR,
                     2,
@@ -227,6 +239,14 @@ public class DashboardService {
             return 0;
         }
 
+        if (end.isBefore(anchor)) {
+            return 0;
+        }
+
+        if (start.isBefore(anchor)) {
+            start = anchor;
+        }
+
         if (subscription.getPeriod() == PeriodType.CUSTOM) {
             Integer periodDays = subscription.getPeriodDays();
 
@@ -237,14 +257,19 @@ public class DashboardService {
         }
 
         long daysBetween = ChronoUnit.DAYS.between(anchor, start);
+        long monthsBetween = ChronoUnit.MONTHS.between(
+                YearMonth.from(anchor),
+                month
+        );
 
         long index = switch (subscription.getPeriod()) {
             case WEEKLY -> Math.floorDiv(daysBetween, 7);
 
-            case MONTHLY -> ChronoUnit.MONTHS.between(
-                    YearMonth.from(anchor),
-                    month
-            );
+            case MONTHLY -> monthsBetween;
+
+            case QUARTERLY -> Math.floorDiv(monthsBetween, 3);
+
+            case SEMI_ANNUALLY -> Math.floorDiv(monthsBetween, 6);
 
             case YEARLY -> ChronoUnit.YEARS.between(anchor, start);
 
@@ -258,12 +283,6 @@ public class DashboardService {
 
         while (occurrence.isBefore(start)) {
             index++;
-            occurrence = occurrenceAt(subscription, index);
-        }
-
-        while (occurrenceAt(subscription, index - 1).isAfter(start)
-                || occurrenceAt(subscription, index - 1).isEqual(start)) {
-            index--;
             occurrence = occurrenceAt(subscription, index);
         }
 
@@ -286,6 +305,10 @@ public class DashboardService {
 
             case MONTHLY -> anchor.plusMonths(index);
 
+            case QUARTERLY -> anchor.plusMonths(index * 3);
+
+            case SEMI_ANNUALLY -> anchor.plusMonths(index * 6);
+
             case YEARLY -> anchor.plusYears(index);
 
             case CUSTOM -> anchor.plusDays(
@@ -302,24 +325,56 @@ public class DashboardService {
                 .map(category -> category.amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        List<DashboardCategoryResponse.CategoryExpense> result = new ArrayList<>();
+        CategoryAccumulator namedOther = categories.values().stream()
+                .filter(category -> OTHER_CATEGORY.equals(category.name))
+                .findFirst()
+                .orElse(null);
+
         BigDecimal otherAmount = BigDecimal.ZERO;
-
         for (CategoryAccumulator category : categories.values()) {
-            BigDecimal percentage = calculatePercentage(category.amount, total);
-
-            if (percentage.compareTo(threshold) < 0) {
+            if (category == namedOther) {
+                continue;
+            }
+            if (calculatePercentage(category.amount, total).compareTo(threshold) < 0) {
                 otherAmount = otherAmount.add(category.amount);
+            }
+        }
+
+        BigDecimal namedOtherAmount = null;
+        if (namedOther != null) {
+            if (calculatePercentage(namedOther.amount, total).compareTo(threshold) >= 0) {
+                namedOtherAmount = namedOther.amount.add(otherAmount);
+                otherAmount = BigDecimal.ZERO;
+            } else {
+                otherAmount = otherAmount.add(namedOther.amount);
+            }
+        }
+
+        List<DashboardCategoryResponse.CategoryExpense> result = new ArrayList<>();
+        for (CategoryAccumulator category : categories.values()) {
+            if (category == namedOther) {
+                if (namedOtherAmount != null) {
+                    result.add(new DashboardCategoryResponse.CategoryExpense(
+                            category.id,
+                            category.name,
+                            namedOtherAmount.setScale(2, RoundingMode.HALF_UP),
+                            calculatePercentage(namedOtherAmount, total),
+                            false
+                    ));
+                }
                 continue;
             }
 
-            result.add(new DashboardCategoryResponse.CategoryExpense(
-                    category.id,
-                    category.name,
-                    category.amount.setScale(2, RoundingMode.HALF_UP),
-                    percentage,
-                    false
-            ));
+            BigDecimal percentage = calculatePercentage(category.amount, total);
+            if (percentage.compareTo(threshold) >= 0) {
+                result.add(new DashboardCategoryResponse.CategoryExpense(
+                        category.id,
+                        category.name,
+                        category.amount.setScale(2, RoundingMode.HALF_UP),
+                        percentage,
+                        false
+                ));
+            }
         }
 
         if (otherAmount.compareTo(BigDecimal.ZERO) > 0) {

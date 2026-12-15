@@ -24,6 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -138,6 +139,91 @@ class PaymentNotificationServiceTest {
         assertThat(result.get().getStatus()).isEqualTo("PENDING");
     }
 
+    @Test
+    void refreshesReminderTextWhenPaymentDateIsUnchanged() {
+        User user = user();
+        LocalDate due = LocalDate.of(2030, 1, 15);
+        SubscriptionEntity subscription = subscription(due);
+        subscription.setAmount(new BigDecimal("700.00"));
+        NotificationEntity reminder = notification(
+                NotificationType.PAYMENT_REMINDER,
+                "Скоро списание: «Netflix» на 500.00 RUB (2030-01-15)"
+        );
+        when(notificationRepository.findAlertsToRefresh(
+                subscription.getId(),
+                user.getUserId(),
+                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM)
+        )).thenReturn(List.of(reminder));
+
+        paymentNotificationService.refreshPaymentAlerts(user, subscription, due);
+
+        assertThat(reminder.getMessage())
+                .isEqualTo("Скоро списание: «Netflix» на 700.00 RUB (2030-01-15)");
+        verify(notificationRepository, never()).archivePaymentAlerts(any(), any(), any());
+    }
+
+    @Test
+    void refreshKeepsProblemTitleForPaymentProblemNotification() {
+        User user = user();
+        LocalDate due = LocalDate.of(2030, 1, 15);
+        SubscriptionEntity subscription = subscription(due);
+        subscription.setAmount(new BigDecimal("700.00"));
+        NotificationEntity problem = notification(
+                NotificationType.PAYMENT_PROBLEM,
+                "Проблема с оплатой: «Netflix» на 500.00 RUB (2030-01-15)"
+        );
+        when(notificationRepository.findAlertsToRefresh(
+                subscription.getId(),
+                user.getUserId(),
+                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM)
+        )).thenReturn(List.of(problem));
+
+        paymentNotificationService.refreshPaymentAlerts(user, subscription, due);
+
+        assertThat(problem.getMessage())
+                .isEqualTo("Проблема с оплатой: «Netflix» на 700.00 RUB (2030-01-15)");
+    }
+
+    @Test
+    void refreshUpdatesReminderArchivedOnPauseWithoutUnarchivingIt() {
+        User user = user();
+        LocalDate due = LocalDate.of(2030, 1, 15);
+        SubscriptionEntity subscription = subscription(due);
+        subscription.setAmount(new BigDecimal("700.00"));
+        NotificationEntity paused = notification(
+                NotificationType.PAYMENT_REMINDER,
+                "Скоро списание: «Netflix» на 500.00 RUB (2030-01-15)"
+        );
+        paused.setArchived(true);
+        paused.setArchivedOnPause(true);
+        when(notificationRepository.findAlertsToRefresh(
+                subscription.getId(),
+                user.getUserId(),
+                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM)
+        )).thenReturn(List.of(paused));
+
+        paymentNotificationService.refreshPaymentAlerts(user, subscription, due);
+
+        assertThat(paused.getMessage()).contains("700.00");
+        assertThat(paused.isArchived()).isTrue();
+        assertThat(paused.isArchivedOnPause()).isTrue();
+    }
+
+    @Test
+    void refreshArchivesAlertsInsteadOfRewritingThemWhenPaymentDateChanged() {
+        User user = user();
+        SubscriptionEntity subscription = subscription(LocalDate.of(2030, 2, 15));
+
+        paymentNotificationService.refreshPaymentAlerts(user, subscription, LocalDate.of(2030, 1, 15));
+
+        verify(notificationRepository).archivePaymentAlerts(
+                subscription.getId(),
+                user.getUserId(),
+                List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM)
+        );
+        verify(notificationRepository, never()).findAlertsToRefresh(any(), any(), any());
+    }
+
     private User user() {
         User user = new User();
         user.setUserId(1L);
@@ -154,5 +240,12 @@ class PaymentNotificationServiceTest {
         subscription.setNextPaymentDate(nextPaymentDate);
         subscription.setStatus("ACTIVE");
         return subscription;
+    }
+
+    private NotificationEntity notification(NotificationType type, String message) {
+        NotificationEntity notification = new NotificationEntity();
+        notification.setType(type);
+        notification.setMessage(message);
+        return notification;
     }
 }

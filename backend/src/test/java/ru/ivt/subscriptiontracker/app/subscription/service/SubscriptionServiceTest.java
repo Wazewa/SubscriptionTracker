@@ -402,6 +402,7 @@ class SubscriptionServiceTest {
             assertThat(ownSubscription.getCategory()).isEqualTo(category);
             verify(subscriptionMapper).updateEntity(validRequest, ownSubscription);
             verify(subscriptionRepository).save(ownSubscription);
+            verify(paymentNotificationService).refreshPaymentAlerts(eq(currentUser), eq(ownSubscription), any());
         }
 
         @Test

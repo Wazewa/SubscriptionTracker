@@ -83,6 +83,27 @@ public class PaymentNotificationService {
         );
     }
 
+    /**
+     * Приводит активные напоминания и уведомления о проблеме с оплатой (включая заархивированные
+     * при паузе) в соответствие с изменённой подпиской. Если дата списания не менялась,
+     * обновляется текст на месте (название, сумма, валюта). Если дата изменилась, активные
+     * уведомления архивируются, новые создаст обычный механизм по расписанию.
+     */
+    @Transactional
+    public void refreshPaymentAlerts(User user, SubscriptionEntity subscription, LocalDate previousDate) {
+        if (!subscription.getNextPaymentDate().equals(previousDate)) {
+            archivePaymentAlerts(user, subscription);
+            return;
+        }
+        notificationRepository
+                .findAlertsToRefresh(
+                        subscription.getId(),
+                        user.getUserId(),
+                        List.of(NotificationType.PAYMENT_REMINDER, NotificationType.PAYMENT_PROBLEM)
+                )
+                .forEach(n -> n.setMessage(buildAlertMessage(n.getType(), subscription)));
+    }
+
     @Transactional
     public Optional<NotificationEntity> createPaymentAlert(
             Long subscriptionId,
@@ -104,14 +125,7 @@ public class PaymentNotificationService {
             NotificationType type = problem
                     ? NotificationType.PAYMENT_PROBLEM
                     : NotificationType.PAYMENT_REMINDER;
-            String title = problem ? "Проблема с оплатой" : "Скоро списание";
-            String message = "%s: «%s» на %s %s (%s)".formatted(
-                    title,
-                    subscription.getName(),
-                    subscription.getAmount().toPlainString(),
-                    subscription.getCurrency(),
-                    due
-            );
+            String message = buildAlertMessage(type, subscription);
             if (notificationRepository.existsBySubscriptionIdAndTypeAndMessageEndingWith(
                     subscriptionId,
                     type,
@@ -135,6 +149,17 @@ public class PaymentNotificationService {
             }
             notificationRepository.save(notification);
         });
+    }
+
+    private String buildAlertMessage(NotificationType type, SubscriptionEntity subscription) {
+        String title = type == NotificationType.PAYMENT_PROBLEM ? "Проблема с оплатой" : "Скоро списание";
+        return "%s: «%s» на %s %s (%s)".formatted(
+                title,
+                subscription.getName(),
+                subscription.getAmount().toPlainString(),
+                subscription.getCurrency(),
+                subscription.getNextPaymentDate()
+        );
     }
 
     private NotificationEntity createNotification(

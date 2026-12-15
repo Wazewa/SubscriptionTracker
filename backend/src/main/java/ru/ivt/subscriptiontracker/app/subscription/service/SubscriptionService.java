@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
-import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
+import ru.ivt.subscriptiontracker.app.notification.service.PaymentNotificationService;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
@@ -32,7 +32,7 @@ public class SubscriptionService {
     private final CurrentUserService currentUserService;
     private final SubscriptionMapper subscriptionMapper;
     private final CategoryRepository categoryRepository;
-    private final NotificationService notificationService;
+    private final PaymentNotificationService paymentNotificationService;
 
     @Transactional(readOnly = true)
     public List<SubscriptionResponse> findMySubscriptions() {
@@ -96,7 +96,7 @@ public class SubscriptionService {
         LocalDate today = LocalDate.now();
         String status = subscription.getStatus();
         boolean activeAndConfirmable = SubscriptionStatus.ACTIVE.name().equals(status)
-                && (!subscription.getNextPaymentDate().isAfter(today) || notificationService.hasUpcomingReminder(subscription));
+                && (!subscription.getNextPaymentDate().isAfter(today) || paymentNotificationService.hasUpcomingReminder(subscription));
         if (!SubscriptionStatus.UNPAID.name().equals(status) && !activeAndConfirmable) {
             throw new IllegalArgumentException("Subscription has no payment to confirm");
         }
@@ -107,7 +107,7 @@ public class SubscriptionService {
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
 
         SubscriptionEntity saved = subscriptionRepository.saveAndFlush(subscription);
-        notificationService.recordPaymentSuccess(user, saved);
+        paymentNotificationService.recordPaymentSuccess(user, saved);
         log.info("Confirmed payment for subscription id={} for user id={}", id, user.getUserId());
         return subscriptionMapper.toResponse(saved);
     }
@@ -130,7 +130,7 @@ public class SubscriptionService {
                             1
                     )
             );
-            notificationService.archivePaymentAlerts(user, subscription);
+            paymentNotificationService.archivePaymentAlerts(user, subscription);
         }
         if (status == SubscriptionStatus.ACTIVE && previous == SubscriptionStatus.PAUSED) {
             subscription.setNextPaymentDate(
@@ -139,10 +139,10 @@ public class SubscriptionService {
                             LocalDate.now()
                     )
             );
-            notificationService.resumePaymentReminders(user, subscription);
+            paymentNotificationService.resumePaymentReminders(user, subscription);
         }
         if (status == SubscriptionStatus.PAUSED) {
-            notificationService.pausePaymentAlerts(user, subscription);
+            paymentNotificationService.pausePaymentAlerts(user, subscription);
         }
         subscription.setStatus(status.name());
         return subscriptionMapper.toResponse(subscription);

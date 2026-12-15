@@ -11,7 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
+import ru.ivt.subscriptiontracker.app.notification.service.PaymentNotificationService;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
@@ -51,7 +51,7 @@ class SubscriptionServiceTest {
     @Mock private CurrentUserService currentUserService;
     @Mock private SubscriptionMapper subscriptionMapper;
     @Mock private CategoryRepository categoryRepository;
-    @Mock private NotificationService notificationService;
+    @Mock private PaymentNotificationService paymentNotificationService;
 
     @InjectMocks private SubscriptionService subscriptionService;
 
@@ -129,7 +129,7 @@ class SubscriptionServiceTest {
 
             assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.plusWeeks(1));
-            verify(notificationService).archivePaymentAlerts(currentUser, ownSubscription);
+            verify(paymentNotificationService).archivePaymentAlerts(currentUser, ownSubscription);
         }
 
         @Test
@@ -141,12 +141,12 @@ class SubscriptionServiceTest {
             subscriptionService.updateStatus(10L, SubscriptionStatus.PAUSED);
             assertThat(ownSubscription.getStatus()).isEqualTo("PAUSED");
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.minusDays(8));
-            verify(notificationService).pausePaymentAlerts(currentUser, ownSubscription);
+            verify(paymentNotificationService).pausePaymentAlerts(currentUser, ownSubscription);
 
             subscriptionService.updateStatus(10L, SubscriptionStatus.ACTIVE);
             assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.plusDays(6));
-            verify(notificationService).resumePaymentReminders(currentUser, ownSubscription);
+            verify(paymentNotificationService).resumePaymentReminders(currentUser, ownSubscription);
         }
     }
 
@@ -232,7 +232,7 @@ class SubscriptionServiceTest {
                     .isEqualTo(LocalDate.now().minusDays(1));
             assertThat(ownSubscription.getStatus()).isEqualTo("UNPAID");
             verify(subscriptionRepository, never()).saveAndFlush(any());
-            verify(notificationService, never()).recordPaymentSuccess(any(), any());
+            verify(paymentNotificationService, never()).recordPaymentSuccess(any(), any());
         }
     }
 

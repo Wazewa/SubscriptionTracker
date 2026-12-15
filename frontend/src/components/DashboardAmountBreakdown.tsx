@@ -24,7 +24,7 @@ export default function DashboardAmountBreakdown({ state, onRetry }: {
         <p role="status" className="sr-only">Загружаем разбивку по периодичности…</p>
         <div aria-hidden="true">
           <div className="skeleton mt-3 h-3.5 w-full !rounded-full" />
-          <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-5">
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             {breakdownGroups.map((item) => <div key={item.id} className="min-w-0 rounded-3xl border border-[#e1e5dc] bg-white px-3 py-3 shadow-[0_2px_5px_rgba(25,44,22,0.12)]">
               <div className="skeleton h-3 w-3/4" />
               <div className="mt-2 flex justify-between gap-2"><div className="skeleton h-3 w-1/2" /><div className="skeleton h-3 w-6" /></div>
@@ -46,7 +46,7 @@ export default function DashboardAmountBreakdown({ state, onRetry }: {
         ))}
       </div>
 
-      <ul className="mt-3 grid min-w-0 grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-5">
+      <ul className="mt-3 grid min-w-0 grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         {state.data.groups.map((item) => (
           <li key={item.title} className="min-w-0 rounded-3xl border border-[#e1e5dc] bg-white px-3 py-3 shadow-[0_2px_5px_rgba(25,44,22,0.12)]">
             <div className="flex items-start gap-2">

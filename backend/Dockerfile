@@ -2,10 +2,18 @@ FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
+RUN for attempt in 1 2 3; do \
+        mvn -B -U dependency:go-offline && break; \
+        [ "$attempt" = 3 ] && exit 1; \
+        sleep 30; \
+    done
 
 COPY src ./src
-RUN mvn clean package -DskipTests -B
+RUN for attempt in 1 2 3; do \
+        mvn -B -U clean package -DskipTests && break; \
+        [ "$attempt" = 3 ] && exit 1; \
+        sleep 30; \
+    done
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app

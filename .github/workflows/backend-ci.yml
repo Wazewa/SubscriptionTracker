@@ -31,7 +31,19 @@ jobs:
           JWT_SECRET: "1234567890123456789012345678901234567890123456789012345678901234"
         run: |
           cd backend
-          mvn clean verify
+          for attempt in 1 2 3; do
+            if mvn -B -U clean verify 2>&1 | tee mvn.log; then
+              exit 0
+            fi
+            if grep -qE "status code: 429|Could not transfer artifact" mvn.log; then
+              echo "Maven Central rate limit on attempt ${attempt}, retrying in 30s"
+              sleep 30
+            else
+              exit 1
+            fi
+          done
+          echo "Maven build failed: Maven Central still rate limiting"
+          exit 1
 
       - name: Test Docker Build
         run: |

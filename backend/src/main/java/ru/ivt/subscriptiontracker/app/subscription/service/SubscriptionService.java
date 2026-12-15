@@ -45,6 +45,7 @@ public class SubscriptionService {
 
     @Transactional
     public SubscriptionResponse createSubscription(SubscriptionRequest subscriptionRequest) {
+        requireNotPastPaymentDate(subscriptionRequest.nextPaymentDate());
         User user = userService.findByEmail(currentUserService.getEmail());
 
         SubscriptionEntity subscriptionEntity =
@@ -71,6 +72,10 @@ public class SubscriptionService {
             SubscriptionRequest subscriptionRequest
     ) {
         SubscriptionEntity subscriptionEntity = requiredOwnSubscription(id);
+
+        if (!subscriptionRequest.nextPaymentDate().equals(subscriptionEntity.getNextPaymentDate())) {
+            requireNotPastPaymentDate(subscriptionRequest.nextPaymentDate());
+        }
 
         CategoryEntity category = findCategoryById(subscriptionRequest.categoryId());
 
@@ -185,5 +190,11 @@ public class SubscriptionService {
         }
 
         return entity;
+    }
+
+    private static void requireNotPastPaymentDate(LocalDate date) {
+        if (date.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Next payment date must be today or in the future");
+        }
     }
 }

@@ -316,6 +316,26 @@ class SubscriptionServiceTest {
             verify(subscriptionRepository, never()).save(any(SubscriptionEntity.class));
             verify(subscriptionMapper, never()).toEntity(any(SubscriptionRequest.class));
         }
+
+        @Test
+        @DisplayName("rejects payment date in the past without saving")
+        void rejectsPastPaymentDate() {
+            SubscriptionRequest past = new SubscriptionRequest(
+                    "Netflix",
+                    new BigDecimal("15.00"),
+                    Currency.RUB,
+                    LocalDate.now().minusDays(1),
+                    PeriodType.MONTHLY,
+                    null,
+                    1L
+            );
+
+            assertThatThrownBy(() -> subscriptionService.createSubscription(past))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Next payment date");
+
+            verify(subscriptionRepository, never()).save(any(SubscriptionEntity.class));
+        }
     }
 
     @Nested
@@ -410,6 +430,58 @@ class SubscriptionServiceTest {
             assertThatThrownBy(() ->
                     subscriptionService.updateMySubscriptions(20L, validRequest))
                     .isInstanceOf(SubscriptionNotFoundException.class);
+
+            verify(subscriptionMapper, never()).updateEntity(any(), any());
+            verify(subscriptionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("allows editing an overdue subscription when its payment date is unchanged")
+        void allowsUnchangedPastPaymentDate() {
+            LocalDate overdue = LocalDate.now().minusDays(3);
+            ownSubscription.setNextPaymentDate(overdue);
+            SubscriptionRequest request = new SubscriptionRequest(
+                    "Новое имя",
+                    new BigDecimal("15.00"),
+                    Currency.RUB,
+                    overdue,
+                    PeriodType.MONTHLY,
+                    null,
+                    1L
+            );
+            when(currentUserService.getEmail()).thenReturn("me@example.com");
+            when(userService.findByEmail("me@example.com")).thenReturn(currentUser);
+            when(subscriptionRepository.findById(10L)).thenReturn(Optional.of(ownSubscription));
+            when(subscriptionRepository.save(ownSubscription)).thenReturn(ownSubscription);
+            when(categoryRepository.findById(1L)).thenReturn(Optional.of(category));
+            when(subscriptionMapper.toResponse(ownSubscription)).thenReturn(response(10L));
+
+            subscriptionService.updateMySubscriptions(10L, request);
+
+            verify(subscriptionMapper).updateEntity(request, ownSubscription);
+            verify(subscriptionRepository).save(ownSubscription);
+        }
+
+        @Test
+        @DisplayName("rejects changing the payment date to another date in the past")
+        void rejectsChangedPastPaymentDate() {
+            ownSubscription.setNextPaymentDate(LocalDate.now().minusDays(3));
+            SubscriptionRequest request = new SubscriptionRequest(
+                    "Netflix",
+                    new BigDecimal("15.00"),
+                    Currency.RUB,
+                    LocalDate.now().minusDays(2),
+                    PeriodType.MONTHLY,
+                    null,
+                    1L
+            );
+            when(currentUserService.getEmail()).thenReturn("me@example.com");
+            when(userService.findByEmail("me@example.com")).thenReturn(currentUser);
+            when(subscriptionRepository.findById(10L)).thenReturn(Optional.of(ownSubscription));
+
+            assertThatThrownBy(() -> subscriptionService.updateMySubscriptions(10L, request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Next payment date");
 
             verify(subscriptionMapper, never()).updateEntity(any(), any());
             verify(subscriptionRepository, never()).save(any());

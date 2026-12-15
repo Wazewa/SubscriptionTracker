@@ -206,6 +206,24 @@ class SubscriptionServiceTest {
         }
 
         @Test
+        @DisplayName("early payment keeps the schedule: next date is counted from the planned date")
+        void earlyPaymentCountsFromPlannedDate() {
+            LocalDate planned = LocalDate.now().plusDays(2);
+            ownSubscription.setStatus("ACTIVE");
+            ownSubscription.setNextPaymentDate(planned);
+            ownSubscription.setPeriod(PeriodType.MONTHLY);
+            when(subscriptionRepository.findByIdAndUser(10L, currentUser))
+                    .thenReturn(Optional.of(ownSubscription));
+            when(paymentNotificationService.hasUpcomingReminder(ownSubscription)).thenReturn(true);
+            when(subscriptionRepository.saveAndFlush(ownSubscription)).thenReturn(ownSubscription);
+
+            subscriptionService.confirmPayment(10L);
+
+            assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
+            assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(planned.plusMonths(1));
+        }
+
+        @Test
         void rejectsSubscriptionOwnedByAnotherUser() {
             when(subscriptionRepository.findByIdAndUser(20L, currentUser)).thenReturn(Optional.empty());
 

@@ -79,18 +79,17 @@ public class SubscriptionService {
 
         CategoryEntity category = findCategoryById(subscriptionRequest.categoryId());
 
+        LocalDate previousDate = subscriptionEntity.getNextPaymentDate();
         subscriptionMapper.updateEntity(subscriptionRequest, subscriptionEntity);
         subscriptionEntity.setCategory(category);
 
         SubscriptionEntity saved = subscriptionRepository.save(subscriptionEntity);
+        paymentNotificationService.refreshPaymentAlerts(saved.getUser(), saved, previousDate);
 
         log.info("Updated subscription id={} for user id={}", saved.getId(), saved.getUser().getUserId());
 
-        return subscriptionMapper.toResponse(
-                saved
-        );
+        return subscriptionMapper.toResponse(saved);
     }
-
 
     @Transactional
     public SubscriptionResponse confirmPayment(Long id) {

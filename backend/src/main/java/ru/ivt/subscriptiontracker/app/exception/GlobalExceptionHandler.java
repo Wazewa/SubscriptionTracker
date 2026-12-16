@@ -1,6 +1,9 @@
 package ru.ivt.subscriptiontracker.app.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -209,6 +212,22 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleVkNotConfigured(VkNotConfiguredException exception) {
         log.error("VK login is not configured: {}", exception.getMessage());
         return buildError(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiError> handleStatus(ResponseStatusException exception) {
+        return buildError(HttpStatus.valueOf(exception.getStatusCode().value()), exception.getReason());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadLimit() {
+        return buildError(HttpStatus.PAYLOAD_TOO_LARGE, "Максимальный размер файла — 1 МБ");
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> handleMissingPart(
+            MissingServletRequestPartException exception) {
+        return buildError(HttpStatus.BAD_REQUEST, "Отсутствует поле " + exception.getRequestPartName());
     }
 
     @ExceptionHandler(Exception.class)

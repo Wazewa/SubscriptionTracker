@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createAuthApi } from './api';
-import { clearAuthSession, readSession, TOKEN_KEY, DEMO_KEY } from './session';
+import { clearAuthSession, readSession, storeAuthSession, TOKEN_KEY, DEMO_KEY } from './session';
 import type { VkPayload } from './vk';
 
 type User = { email: string; isDemo?: boolean };
@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const token = await api.login(email, password);
     const profile = await api.me(token);
     if (current !== generation.current) throw new Error('Вход отменён. Повторите попытку.');
-    try { sessionStorage.removeItem(DEMO_KEY); sessionStorage.setItem(TOKEN_KEY, token); }
+    try { storeAuthSession(token); }
     catch { throw new Error('Разрешите хранение сессии в браузере, чтобы войти.'); }
     setUser(profile); setLoading(false);
   }
@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const token = await api.loginWithVk(payload);
     const profile = await api.me(token);
     if (current !== generation.current) throw new Error('Вход отменён. Повторите попытку.');
-    try { sessionStorage.removeItem(DEMO_KEY); sessionStorage.setItem(TOKEN_KEY, token); }
+    try { storeAuthSession(token); }
     catch { throw new Error('Разрешите хранение сессии в браузере, чтобы войти.'); }
     setUser(profile); setLoading(false);
   }, []);

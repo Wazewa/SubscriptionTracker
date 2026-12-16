@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { useSessionExpiry } from '../auth/useSessionExpiry';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { HttpError } from '../api/client';
 import { createDashboardApi } from './api';
@@ -11,7 +12,8 @@ import { SUBSCRIPTIONS_CHANGED } from '../subscriptions/events';
 export type DemoScenario = 'data' | 'empty' | 'error' | 'loading';
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: DashboardData; stats: DashboardStats; breakdown: AmountBreakdown };
 export function useDashboard(scenario: DemoScenario, month = localDateKey().slice(0, 7)) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const expireSession = useSessionExpiry();
   const isDemo = import.meta.env.DEV && user?.isDemo === true;
   const [stored, setState] = useState<{ key: string; state: State }>({ key: '', state: { kind: 'loading' } });
   const [attempt, setAttempt] = useState(0);
@@ -28,7 +30,7 @@ export function useDashboard(scenario: DemoScenario, month = localDateKey().slic
     complete({ kind: 'loading' });
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
-      if (error instanceof HttpError && error.status === 401) { logout(); return; }
+      if (error instanceof HttpError && error.status === 401) { expireSession(); return; }
       complete({ kind: 'error', message: error instanceof HttpError && error.status === 403
         ? 'Нет доступа к статистике.' : 'Не удалось загрузить сводку. Проверьте соединение и повторите загрузку.' });
     };
@@ -53,6 +55,6 @@ export function useDashboard(scenario: DemoScenario, month = localDateKey().slic
         .then(result => complete({ kind: 'ready', ...result })).catch(fail);
     }
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [key, isDemo, scenario, month, logout]);
+  }, [key, isDemo, scenario, month, expireSession]);
   return { state: stored.key === key ? stored.state : { kind: 'loading' } as State, isDemo, reload: () => setAttempt(value => value + 1) };
 }

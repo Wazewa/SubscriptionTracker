@@ -26,6 +26,8 @@ public class User {
     @Column(name = "user_id")
     private Long userId;
 
+    private boolean admin;
+
     @Column(name = "email", nullable = false, unique = true, length = 256)
     private String email;
 

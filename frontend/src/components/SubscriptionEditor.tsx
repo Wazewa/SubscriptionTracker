@@ -34,10 +34,11 @@ export default function SubscriptionEditor({ id }: { id?: string }) {
   const subscription = id ? data.rows.find(row => row.id === id) ?? lastReady?.rows.find(row => row.id === id) : undefined;
   if (id && !subscription) return <section className="rounded-3xl bg-white p-6"><h2>Подписка не найдена</h2><p className="mt-3">Запись отсутствует или недоступна этому аккаунту.</p><Link to="/subscriptions" className="mt-4 inline-block underline">К списку подписок</Link></section>;
   const { categories } = data;
-  async function save(values: FormValues) {
+  async function save(values: FormValues, templateId?: number) {
     const result = await run(async (token, signal) => {
       const api = createSubscriptionsApi(import.meta.env.VITE_API_BASE_URL || '/api');
       const payload = subscriptionPayload(values, categories, subscription?.nextPaymentDate);
+      if (templateId && !id) payload.templateId = templateId;
       return id ? api.update(token, id, payload, categories, signal) : api.create(token, payload, categories, signal);
     });
     if (result) {

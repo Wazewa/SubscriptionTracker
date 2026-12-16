@@ -16,6 +16,9 @@ export type Category = { id: string; name: string; description: string };
 export type Subscription = {
   id: string; name: string; amountMinor: number; monthlyPriceMinor: number | null; currency: Currency;
   categoryId: string; category: string; period: Period; periodDays: number | null;
+  iconUrl?: string;
+  templateId?: string;
+  serviceDescription?: string;
   nextPaymentDate: string; active: boolean; status: 'ACTIVE' | 'PAUSED' | 'CANCELLED' | 'UNPAID';
 };
 export const subscriptionStatusLabels: Record<Subscription['status'], string> = { ACTIVE: 'Активна', PAUSED: 'Неактивна', CANCELLED: 'Отменена', UNPAID: 'Не оплачена' };
@@ -56,11 +59,16 @@ export function parseSubscriptions(value: unknown, categories: Category[] = []):
       || !validDate(row.nextPaymentDate) || typeof row.status !== 'string' || !['ACTIVE', 'PAUSED', 'CANCELLED', 'UNPAID'].includes(row.status)) throw new Error('Некорректные данные подписки.');
     ids.add(String(row.id));
     const amountMinor = Math.round(row.amount * 100);
+    const iconUrl = validId(row.templateId) && row.iconUrl === `/api/templates/${row.templateId}/icon`
+      ? row.iconUrl : null;
     return { id: String(row.id), name: row.name, amountMinor,
       monthlyPriceMinor: period === 'monthly' ? amountMinor : null,
       currency: row.currency as Currency, categoryId: String(row.categoryId),
       category: categories.find((category) => category.id === String(row.categoryId))?.name || `Категория №${row.categoryId}`,
       period, periodDays: (row.periodDays as number | null) ?? null,
+      ...(iconUrl ? { iconUrl } : {}),
+      ...(validId(row.templateId) ? { templateId: String(row.templateId) } : {}),
+      ...(typeof row.serviceDescription === 'string' && row.serviceDescription.trim() ? { serviceDescription: row.serviceDescription } : {}),
       nextPaymentDate: row.nextPaymentDate, active: row.status === 'ACTIVE', status: row.status as Subscription['status'] };
   });
 }

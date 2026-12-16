@@ -13,7 +13,11 @@ export function createSubscriptionsApi(base = '/api', request: typeof fetch = fe
     async categories(token: string, signal?: AbortSignal) { return parseCategories(await send('/categories', token, {}, signal)); },
     async list(token: string, signal?: AbortSignal, categories: Category[] = []) { return parseSubscriptions(await send('/subscriptions/me', token, {}, signal), categories); },
     async create(token: string, payload: SubscriptionPayload, categories: Category[], signal?: AbortSignal) {
-      return parseSubscriptions([await send('/subscriptions', token, { method: 'POST', body: JSON.stringify(payload) }, signal)], categories)[0];
+      try { return parseSubscriptions([await send('/subscriptions', token, { method: 'POST', body: JSON.stringify(payload) }, signal)], categories)[0]; }
+      catch (error) {
+        if (payload.templateId && error instanceof HttpError && error.status === 409) throw new HttpError('Шаблон больше недоступен. Отвяжите его от формы и сохраните подписку вручную.', 409);
+        throw error;
+      }
     },
     async update(token: string, id: string, payload: SubscriptionPayload, categories: Category[], signal?: AbortSignal) {
       return parseSubscriptions([await send(pathFor(id), token, { method: 'PUT', body: JSON.stringify(payload) }, signal)], categories)[0];

@@ -5,12 +5,15 @@ import SubscriptionStatusDialog from './SubscriptionStatusDialog';
 import { subscriptionStatusLabels } from '../subscriptions/model';
 import { localDateKey, periodLabels, type Category, type Subscription } from '../subscriptions/model';
 import { initialFormValues, validateSubscriptionForm, type FormValues, type FormErrors } from '../subscriptions/formModel';
+import { createTemplatesApi, type Template } from '../templates/api';
+import { readSession, TOKEN_KEY } from '../auth/session';
+import SubscriptionIcon from './SubscriptionIcon';
 
 type Props = {
   initialSubscription?: Subscription;
   mode: 'create' | 'edit';
   onCancel: () => void;
-  onSubmit?: (values: FormValues) => void;
+  onSubmit?: (values: FormValues, templateId?: number) => void;
   notice?: string;
   categories: Category[];
   pending?: boolean;
@@ -46,6 +49,29 @@ export default function SubscriptionForm({
   useEffect(() => setSavedSubscription(undefined), [initialSubscription]);
   const statusSubscription = savedSubscription ?? initialSubscription;
   const [daily, setDaily] = useState(initialSubscription?.period === 'custom' && initialSubscription.periodDays === 1);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [templateQuery, setTemplateQuery] = useState('');
+  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
+  const [catalogError, setCatalogError] = useState('');
+  useEffect(() => {
+    if (mode !== 'create' || draftOnly || isDemo) return;
+    const token = readSession(TOKEN_KEY);
+    if (!token) return;
+    const controller = new AbortController();
+    createTemplatesApi(import.meta.env.VITE_API_BASE_URL || '/api').catalog(token, '', controller.signal)
+      .then(setTemplates).catch(() => { if (!controller.signal.aborted) setCatalogError('Не удалось загрузить шаблоны. Можно создать подписку вручную.'); });
+    return () => controller.abort();
+  }, [mode, draftOnly, isDemo]);
+
+  function chooseTemplate(template: Template) {
+    setSelectedTemplate(template);
+    const period = template.period === 'DAILY' ? 'custom' : template.period?.toLowerCase() as FormValues['period'] | undefined;
+    setValues(current => ({ ...current, name: template.name, category: template.categoryId ? String(template.categoryId) : current.category,
+      period: period || current.period, periodDays: template.period === 'DAILY' ? '1' : current.periodDays,
+      price: template.amount != null ? String(template.amount) : current.price }));
+    setDaily(template.period === 'DAILY');
+    setErrors({}); setMessage('');
+  }
 
   function update<K extends keyof FormValues>(
     field: K,
@@ -68,7 +94,7 @@ export default function SubscriptionForm({
       return;
     }
 
-    onSubmit(values);
+    onSubmit(values, selectedTemplate?.id);
   }
 
   return (
@@ -78,6 +104,19 @@ export default function SubscriptionForm({
       <div className="w-full max-w-[680px] rounded-3xl border border-[#e3e7df] bg-white p-5 shadow-sm sm:p-8">
         {isDemo && <p className="mb-5 rounded-xl bg-[#eef4e9] p-3 text-sm text-[#285d25]">Демо-режим: изменения не сохраняются на сервере.</p>}
         {!draftOnly && !categories.length && <p role="status" className="mb-5 text-sm">В справочнике нет категорий. Сохранение недоступно, пока backend не заполнит справочник.</p>}
+        {mode === 'create' && !draftOnly && !isDemo && <div className="mb-6 rounded-2xl bg-[#f3f8f2] p-4">
+          <h2 className="font-semibold">Выберите шаблон или заполните форму вручную</h2>
+          <input className={inputClass} aria-label="Поиск шаблона" placeholder="Поиск шаблона" value={templateQuery} onChange={event => setTemplateQuery(event.target.value)} />
+          {catalogError && <p role="status" className="mt-2 text-sm text-red-700">{catalogError}</p>}
+          <div className="mt-3 grid max-h-56 gap-2 overflow-auto sm:grid-cols-2">
+            {templates.filter(item => item.name.toLocaleLowerCase('ru-RU').includes(templateQuery.toLocaleLowerCase('ru-RU'))).map(item =>
+              <button type="button" key={item.id} onClick={() => chooseTemplate(item)} className={`flex items-center gap-3 rounded-xl border bg-white p-3 text-left ${selectedTemplate?.id === item.id ? 'border-green-600' : 'border-gray-200'}`}>
+                <SubscriptionIcon name={item.name} iconUrl={item.iconUrl || undefined} /><span><strong className="block">{item.name}</strong><small>{categories.find(category => category.id === String(item.categoryId))?.name || 'Без категории'} · {item.period === 'DAILY' ? 'Ежедневно' : item.period ? periodLabels[item.period.toLowerCase() as keyof typeof periodLabels] : 'Период не указан'}</small></span>
+              </button>)}
+          </div>
+          {templates.length > 0 && !templates.some(item => item.name.toLocaleLowerCase('ru-RU').includes(templateQuery.toLocaleLowerCase('ru-RU'))) && <p className="mt-3 text-sm">Ничего не найдено</p>}
+          {selectedTemplate && <div className="mt-3 text-sm"><p>{selectedTemplate.description}</p><p className="mt-2">Проверьте стоимость и дату следующего списания — они могут отличаться от условий вашего тарифа.</p><button type="button" className="mt-2 underline" onClick={() => setSelectedTemplate(null)}>Создать вручную без связи с шаблоном</button></div>}
+        </div>}
         <form className="space-y-5" onSubmit={handleSubmit} noValidate aria-busy={pending}>
           <fieldset disabled={pending} className="min-w-0 space-y-5">
           <div>

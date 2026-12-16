@@ -6,6 +6,7 @@ import SubscriptionActionsMenu from './SubscriptionActionsMenu';
 import DeleteConfirmModal from './DeleteConfirmModal';
 import SubscriptionStatusDialog from './SubscriptionStatusDialog';
 import { subscriptionStatusLabels } from '../subscriptions/model';
+import SubscriptionIcon from './SubscriptionIcon';
 
 type Props = {
   rows: Subscription[];
@@ -111,9 +112,15 @@ export default function SubscriptionsTable({
                         scope="row"
                         className="max-w-64 break-words px-5 py-5"
                       >
-                        <span className="block">{row.name}</span>
-                        <span className="mt-1 block text-xs text-[#687468]">
-                          {periodLabels[row.period]}{row.period === 'custom' ? `: ${row.periodDays} дн.` : ''}
+                        <span className="flex min-w-0 items-center gap-3">
+                          <SubscriptionIcon name={row.name} iconUrl={row.iconUrl} />
+                          <span className="min-w-0">
+                            <span className="block">{row.name}</span>
+                            {row.serviceDescription && <span className="mt-1 block text-xs font-normal text-[#687468]">{row.serviceDescription}</span>}
+                            <span className="mt-1 block text-xs font-normal text-[#687468]">
+                              {periodLabels[row.period]}{row.period === 'custom' ? `: ${row.periodDays} дн.` : ''}
+                            </span>
+                          </span>
                         </span>
                       </th>
 

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import logo from '../assets/icons/logo.svg';
@@ -9,6 +9,7 @@ import LogoutButton from './LogoutButton';
 import accountIcon from '../assets/icons/account.svg';
 import NotificationBell from './NotificationBell';
 import { useLeaveGuard } from './UnsavedChanges';
+import { readSession, TOKEN_KEY } from '../auth/session';
 
 const sections = [
   { to: '/dashboard', title: 'Дашборд', subtitle: 'Ваши подписки в одном месте', icon: dashboardIcon },
@@ -17,6 +18,16 @@ const sections = [
 ];
 export default function AppLayout() {
   const { user } = useAuth();
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    const token = readSession(TOKEN_KEY);
+    if (!token || user?.isDemo) return;
+    const controller = new AbortController();
+    const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+    fetch(`${base}/admin/templates?page=0&size=1`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(response => { if (!controller.signal.aborted) setIsAdmin(response.ok); }).catch(() => {});
+    return () => controller.abort();
+  }, [user]);
   const { sessionExpired } = useLeaveGuard();
   const location = useLocation();
   const isDashboard = location.pathname === '/dashboard';
@@ -33,6 +44,9 @@ export default function AppLayout() {
           title: 'Редактирование подписки',
           subtitle: 'Измените данные выбранной подписки.',
         }
+      : location.pathname === '/admin/templates' ? new URLSearchParams(location.search).has('edit')
+        ? { title: new URLSearchParams(location.search).get('edit') === 'new' ? 'Создание шаблона' : 'Редактирование шаблона', subtitle: 'Измените параметры шаблона подписки.' }
+        : { title: 'Шаблоны подписок', subtitle: 'Каталог шаблонов для быстрого добавления подписок' }
       : sections.find((item) => item.to === location.pathname) || sections[0];
 
   useEffect(() => { document.title = `${section.title} — Трекер подписок`; }, [section.title]);
@@ -48,6 +62,7 @@ export default function AppLayout() {
               <img src={item.icon} alt="" className="h-5 w-5" />{item.title}
             </NavLink>
           ))}
+          {isAdmin && <NavLink to="/admin/templates" className="menu-link rounded-xl px-3 py-3 text-sm">Шаблоны</NavLink>}
         </nav>
         <div className="mt-5 flex items-center justify-between gap-2 md:mt-auto md:flex-col md:items-stretch">
           <span className="min-w-0 truncate text-xs" title={user?.email}>{user?.email}</span>

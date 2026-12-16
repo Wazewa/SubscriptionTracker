@@ -6,26 +6,19 @@
 
 - `backend/` — Spring Boot API
 - `frontend/` — UI
-- `ml/` — ML-сервис
-- `docs/` — документация, ADR, ERD, глоссарий
 - `tests/` — e2e тесты
 
 ## Клонирование
 
 git clone https://github.com/Wazewa/SubscriptionTracker.git
-cd tp_ivt_team9_2026
+cd SubscriptionTracker
 
 ## Требования
 
 - Docker Desktop (или Docker Engine + Docker Compose)
 - Git
 - Node.js 22.12+ (ветка 22) и npm — для разработки frontend без Docker
-
-## Публикация изменений
-
-Основной удалённый репозиторий (`origin`) — GitHub `Wazewa/SubscriptionTracker`. Создавайте ветку задачи от актуального `master`, коммитьте изменения и отправляйте ветку командой `git push -u origin HEAD`. После этого открывайте Pull Request в GitHub с целевой веткой `master`.
-
-Для последующих изменений в той же ветке используйте `git push`. Pull Request обновится автоматически.
+- JDK 25 — для локального запуска backend и тестов
 
 ## Запуск
 
@@ -42,7 +35,7 @@ cp .env.example .env
 3. Запусти одной командой
 
 ```sh
- `docker compose up --build`
+ docker compose up --build
 ```
 
 Frontend доступен на http://localhost:3000, backend — на http://localhost:8080, health -
@@ -124,17 +117,34 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 
 ## Структура backend
 
-Пакеты — по фичам:
+## Структура backend
 
-- `auth/` — регистрация, логин, JWT, DTO, exceptions
-- `user/` — entity `User`, репозиторий, exceptions
-- `config/` — `SecurityConfig`, `OpenApiConfig`
-- `security/` — `JwtAuthenticationFilter`, `CurrentUserService`
-- `exception/` — `GlobalExceptionHandler`
-- `dto/response/` — общие DTO (`ApiError`)
-- `category/` — справочник категорий (Entity, Service, Controller)
-- `subscription/` — CRUD подписок (Entity, Mapper, Service, Controller)
+Код организован по функциональным пакетам. Внутри них используются слои:
 
+- `controller/` — HTTP-эндпоинты, валидация запросов и возврат DTO.
+- `service/` — бизнес-логика и транзакции.
+- `repository/` — доступ к данным.
+- `entity/`, `dto/`, `mapper/`, `exception/` — сущности, контракты API, преобразование и ошибки.
+
+Контроллеры не содержат бизнес-логики: они вызывают сервисы и возвращают DTO. HTTP-статусы
+задаются через `@ResponseStatus`, ошибки централизованно обрабатывает `GlobalExceptionHandler`.
+
+Пакеты:
+
+- `auth/` — регистрация, вход, JWT, восстановление пароля, VK ID.
+- `user/` — пользователь и его внешние идентификаторы.
+- `category/` — справочник категорий.
+- `subscription/` — подписки, статусы и расчёт платёжного расписания
+  (`schedule/SubscriptionBillingCalculator`).
+- `dashboard/` — агрегация расходов (`service/CategoryExpenseCalculator`).
+- `notification/` — уведомления, Telegram, планировщик и платёжный жизненный цикл
+  (`service/PaymentNotificationService`).
+- `security/` — JWT-фильтр, текущий пользователь, rate limiting.
+- `config/` — безопасность, OpenAPI, асинхронность.
+- `exception/` — `GlobalExceptionHandler`.
+- `dto/response/` — общие ответы ошибок (`ApiError`).
+- `controller/` — healthcheck.
+  
 ## Порты
 
 | Сервис     | Порт хоста |
@@ -153,7 +163,7 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 #### Требования
 
 - Установленная **Java 25** (проверить: `java -version`).
-- Запущенный backend и база данных (например, через `docker compose up -d`).
+- Запущенный Docker: тесты используют **Testcontainers** и поднимают PostgreSQL в контейнере.
 
 #### Запуск
 
@@ -171,7 +181,7 @@ mvn test
 mvn test -Dtest=AuthIntegrationTest
 
 # Только healthcheck
-mvn test -Dtest=HealthApiTest
+mvn test -Dtest=HealthTest
 ```
 
 ## CI/CD
@@ -300,9 +310,11 @@ CD-пайплайны запускаются автоматически посл
 **Готово:**
 
 - Структура монорепозитория
-- Spring Boot backend — регистрация, логин, JWT, `/me`
-- React frontend — меню, роутинг, экран логина
-- Docker Compose — backend + frontend + PostgreSQL
+- Backend: регистрация и вход (email/пароль, VK ID), JWT, восстановление пароля,
+  подписки и категории, дашборд, уведомления и Telegram, подтверждение оплаты
+- Frontend: авторизация, восстановление пароля, дашборд, подписки, уведомления, настройки
+- Docker Compose — backend + frontend + PostgreSQL + Mailpit
+- CI/CD — GitHub Actions и Cloud.ru Container Apps
 - Правила работы в [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## Базы данных
@@ -322,7 +334,3 @@ CD-пайплайны запускаются автоматически посл
 `ON DELETE CASCADE`.
 
 Файлы миграций расположены по пути: `backend/src/main/resources/db/migration/`.
-
-## Что появится в ближайшее время
-
-- Полноценные уведомления

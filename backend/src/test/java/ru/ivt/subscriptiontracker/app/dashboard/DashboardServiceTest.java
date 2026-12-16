@@ -85,8 +85,8 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("Counts daily charges starting on the subscription creation date")
-    void countsDailyChargesFromCreationDate() {
+    @DisplayName("Counts daily charges starting on the first payment date")
+    void countsDailyChargesFromFirstPaymentDate() {
         YearMonth month = YearMonth.of(2026, 11);
         SubscriptionEntity subscription = createSubscription(
                 1L, "Daily", "Развлечения", new BigDecimal("10.00"),
@@ -101,13 +101,110 @@ class DashboardServiceTest {
         )).thenReturn(List.of(subscription));
 
         assertThat(dashboardService.getSummary(month).currencies().getFirst().actualCharges())
-                .isEqualByComparingTo("160.00");
+                .isEqualByComparingTo("150.00");
         assertThat(dashboardService.getCategoryExpenses(month, null).currencies().getFirst().totalAmount())
-                .isEqualByComparingTo("160.00");
+                .isEqualByComparingTo("150.00");
         assertThat(dashboardService.getSummary(month.minusMonths(1)).currencies().getFirst().actualCharges())
                 .isEqualByComparingTo("0.00");
         assertThat(dashboardService.getCategoryExpenses(month.minusMonths(1), null).currencies())
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("Does not count charges before the first payment date")
+    void doesNotCountChargesBeforeFirstPayment() {
+        when(currentUserService.getEmail()).thenReturn(EMAIL);
+
+        YearMonth month = YearMonth.of(2026, 12);
+        SubscriptionEntity subscription = createSubscription(
+                1L,
+                "Netflix",
+                "Развлечения",
+                new BigDecimal("1000.00"),
+                Currency.RUB,
+                PeriodType.MONTHLY,
+                LocalDate.of(2027, 1, 15)
+        );
+        subscription.setCreatedAt(OffsetDateTime.parse("2026-12-01T12:00:00+04:00"));
+
+        when(dashboardRepository.findAllByUser_EmailAndStatusOrderByNextPaymentDateAsc(
+                EMAIL, "ACTIVE"
+        )).thenReturn(List.of(subscription));
+
+        assertThat(dashboardService.getSummary(month).currencies().getFirst().actualCharges())
+                .isEqualByComparingTo("0.00");
+        assertThat(dashboardService.getCategoryExpenses(month, null).currencies())
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("Calculates quarterly and semi-annual subscriptions")
+    void calculatesQuarterlyAndSemiAnnualSubscriptions() {
+        when(currentUserService.getEmail()).thenReturn(EMAIL);
+
+        YearMonth month = YearMonth.of(2030, 1);
+        SubscriptionEntity quarterly = createSubscription(
+                1L, "Quarterly", "Работа", new BigDecimal("900.00"),
+                Currency.RUB, PeriodType.QUARTERLY, LocalDate.of(2030, 1, 10)
+        );
+        SubscriptionEntity semiAnnual = createSubscription(
+                2L, "Semi-annual", "Образование", new BigDecimal("1200.00"),
+                Currency.RUB, PeriodType.SEMI_ANNUALLY, LocalDate.of(2030, 1, 15)
+        );
+
+        when(dashboardRepository.findAllByUser_EmailAndStatusOrderByNextPaymentDateAsc(
+                EMAIL, "ACTIVE"
+        )).thenReturn(List.of(quarterly, semiAnnual));
+
+        DashboardSummaryResponse.CurrencySummary summary =
+                dashboardService.getSummary(month).currencies().getFirst();
+
+        assertThat(summary.monthlyEquivalent()).isEqualByComparingTo("500");
+        assertThat(summary.actualCharges()).isEqualByComparingTo("2100.00");
+    }
+
+    @Test
+    @DisplayName("Merges small categories into the real Other category")
+    void mergesSmallCategoriesIntoRealOther() {
+        when(currentUserService.getEmail()).thenReturn(EMAIL);
+
+        YearMonth month = YearMonth.of(2026, 12);
+        SubscriptionEntity other = createSubscription(
+                1L, "Other", "Другое", new BigDecimal("1000.00"),
+                Currency.RUB, PeriodType.MONTHLY, LocalDate.of(2026, 12, 14)
+        );
+        SubscriptionEntity music = createSubscription(
+                2L, "Music", "Музыка", new BigDecimal("1000.00"),
+                Currency.RUB, PeriodType.MONTHLY, LocalDate.of(2026, 12, 14)
+        );
+        SubscriptionEntity cinema = createSubscription(
+                3L, "Cinema", "Кино", new BigDecimal("50.00"),
+                Currency.RUB, PeriodType.MONTHLY, LocalDate.of(2026, 12, 14)
+        );
+
+        when(dashboardRepository.findAllByUser_EmailAndStatusOrderByNextPaymentDateAsc(
+                EMAIL, "ACTIVE"
+        )).thenReturn(List.of(other, music, cinema));
+
+        List<DashboardCategoryResponse.CategoryExpense> categories =
+                dashboardService.getCategoryExpenses(month, new BigDecimal("5"))
+                        .currencies()
+                        .getFirst()
+                        .categories();
+
+        assertThat(categories).hasSize(2);
+        assertThat(categories)
+                .filteredOn(category -> "Другое".equals(category.categoryName()))
+                .hasSize(1);
+
+        DashboardCategoryResponse.CategoryExpense merged = categories.stream()
+                .filter(category -> "Другое".equals(category.categoryName()))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(merged.amount()).isEqualByComparingTo("1050.00");
+        assertThat(merged.categoryId()).isEqualTo(1L);
+        assertThat(merged.other()).isFalse();
     }
 
     @Test

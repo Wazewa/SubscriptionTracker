@@ -17,7 +17,9 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import ru.ivt.subscriptiontracker.app.login.BaseApiTest;
 
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -105,9 +107,12 @@ class PasswordResetIntegrationTest extends BaseApiTest {
         forgot(email);
         String token = awaitTokens(email, 1).get(0);
 
+        // Срок действия проверяется по часам приложения, поэтому задаём его
+        // от Instant.now(), а не от now() БД: часы контейнера могут отличаться.
         jdbc.update("""
-                update password_reset_tokens set expires_at = now() - interval '1 minute'
-                where user_id = (select user_id from users where email = ?)""", email);
+                update password_reset_tokens set expires_at = ?
+                where user_id = (select user_id from users where email = ?)""",
+                Timestamp.from(Instant.now().minusSeconds(60)), email);
 
         assertEquals(400, reset(token, NEW_PASSWORD).statusCode());
         assertEquals(200, login(email, OLD_PASSWORD).statusCode());

@@ -28,9 +28,8 @@ public record SubscriptionRequest(
         @NotNull(message = "Currency is required")
         Currency currency,
 
-        @Schema(description = "Дата следующего платежа (сегодня или в будущем)", example = "2026-11-01", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Дата следующего платежа (при создании: сегодня или в будущем; при изменении подписки проверяется, только если дата изменена)", example = "2026-11-01", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Next payment date is required")
-        @FutureOrPresent(message = "Next payment date must be today or in the future")
         LocalDate nextPaymentDate,
 
         @Schema(description = "Периодичность", example = "CUSTOM", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -46,9 +45,15 @@ public record SubscriptionRequest(
         @Schema(description = "ID категории подписки", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "Category ID is required")
         @Min(value = 1, message = "Category ID must be at least 1")
-        Long categoryId
-
+        Long categoryId,
+        @Schema(description = "ID опубликованного шаблона при создании. Передайте заполненную форму с учётом личных изменений.")
+        @Positive Long templateId
 ) {
+    public SubscriptionRequest(String name, BigDecimal amount, Currency currency, LocalDate nextPaymentDate,
+                                   PeriodType period, Integer periodDays, Long categoryId) {
+        this(name, amount, currency, nextPaymentDate, period, periodDays, categoryId, null);
+    }
+
         @Schema(hidden = true)
         @JsonIgnore
         @AssertTrue(message = "Period days is required for CUSTOM period and must be null otherwise")

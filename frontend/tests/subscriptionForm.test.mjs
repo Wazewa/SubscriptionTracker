@@ -24,12 +24,21 @@ test('dates must exist and not precede the local date', () => {
   assert.deepEqual(validateSubscriptionForm({ ...values, nextPaymentDate: '2026-10-20' }, categories, '2026-10-20'), {});
   assert.deepEqual(validateSubscriptionForm({ ...values, nextPaymentDate: '2028-02-29' }, categories, '2026-10-20'), {});
 });
+test('editing keeps an unchanged past date valid, but a changed past date is rejected', () => {
+  const original = '2026-10-19';
+  assert.deepEqual(validateSubscriptionForm({ ...values, nextPaymentDate: original }, categories, '2026-10-20', original), {});
+  assert.ok(validateSubscriptionForm({ ...values, nextPaymentDate: '2026-10-18' }, categories, '2026-10-20', original).nextPaymentDate);
+  assert.ok(validateSubscriptionForm({ ...values, nextPaymentDate: original }, categories, '2026-10-20').nextPaymentDate);
+});
 test('edit retains full annual charge, not monthly equivalent; request has numeric ID and null non-custom days', () => {
   const subscription = { id: '1', name: 'Сервис', amountMinor: 12345, monthlyPriceMinor: null, currency: 'RUB', categoryId: '1', period: 'yearly', periodDays: null, nextPaymentDate: '2099-10-20' };
   const initial = initialFormValues(subscription); assert.equal(initial.price, '123.45'); assert.equal(initial.category, '1');
   assert.deepEqual(subscriptionPayload({ ...initial, periodDays: '30' }, categories), { name: 'Сервис', amount: 123.45, currency: 'RUB', categoryId: 1, period: 'YEARLY', periodDays: null, nextPaymentDate: '2099-10-20' });
   assert.equal(subscriptionPayload({ ...values, period: 'custom', periodDays: '17' }, categories).periodDays, 17);
   assert.throws(() => subscriptionPayload({ ...values, category: '99' }, categories));
+  const overdue = initialFormValues({ ...subscription, nextPaymentDate: '2020-01-01' });
+  assert.equal(subscriptionPayload({ ...overdue, name: 'Новое имя' }, categories, '2020-01-01').nextPaymentDate, '2020-01-01');
+  assert.throws(() => subscriptionPayload({ ...overdue, name: 'Новое имя' }, categories));
   assert.equal(initialFormValues().name, '');
 });
 

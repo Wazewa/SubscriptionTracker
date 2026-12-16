@@ -52,4 +52,12 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
 
     boolean existsBySubscriptionIdAndTypeAndMessageEndingWithAndArchivedFalse(
             Long subscriptionId, NotificationType type, String suffix);
+
+    @Query("""
+            select n from NotificationEntity n
+            where n.subscriptionId = :subscriptionId and n.userId = :userId
+              and n.type in :types and (n.archived = false or n.archivedOnPause = true)
+            """)
+    List<NotificationEntity> findAlertsToRefresh(
+            Long subscriptionId, Long userId, Collection<NotificationType> types);
 }

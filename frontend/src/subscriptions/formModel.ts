@@ -8,7 +8,7 @@ export function initialFormValues(subscription?: Subscription): FormValues {
     period: subscription?.period ?? 'monthly', periodDays: subscription?.periodDays?.toString() ?? '',
     nextPaymentDate: subscription?.nextPaymentDate ?? '', category: subscription?.categoryId ?? '' };
 }
-export function validateSubscriptionForm(values: FormValues, categories?: Category[], today = localDateKey()): FormErrors {
+export function validateSubscriptionForm(values: FormValues, categories?: Category[], today = localDateKey(), originalDate?: string): FormErrors {
   const errors: FormErrors = {};
   if (!values.name.trim()) errors.name = 'Введите название подписки.';
   else if (values.name.trim().length > 100) errors.name = 'Название — не более 100 символов.';
@@ -19,11 +19,11 @@ export function validateSubscriptionForm(values: FormValues, categories?: Catego
   if (values.period === 'custom' && (!/^\d+$/.test(values.periodDays) || !validId(Number(values.periodDays)) || Number(values.periodDays) > MAX_PERIOD_DAYS)) errors.periodDays = `Укажите целое количество дней от 1 до ${MAX_PERIOD_DAYS}.`;
   if (!/^\d+$/.test(values.category) || !validId(Number(values.category)) || (categories && !categories.some((item) => item.id === values.category))) errors.category = 'Выберите категорию из справочника.';
   if (!validDate(values.nextPaymentDate)) errors.nextPaymentDate = 'Укажите корректную дату списания.';
-  else if (values.nextPaymentDate < today) errors.nextPaymentDate = 'Дата списания не может быть раньше сегодняшней.';
+  else if (values.nextPaymentDate < today && values.nextPaymentDate !== originalDate) errors.nextPaymentDate = 'Дата списания не может быть раньше сегодняшней.';
   return errors;
 }
-export function subscriptionPayload(values: FormValues, categories: Category[]): SubscriptionPayload {
-  if (Object.keys(validateSubscriptionForm(values, categories)).length) throw new Error('Проверьте заполнение полей.');
+export function subscriptionPayload(values: FormValues, categories: Category[], originalDate?: string): SubscriptionPayload {
+  if (Object.keys(validateSubscriptionForm(values, categories, undefined, originalDate)).length) throw new Error('Проверьте заполнение полей.');
   // The server still requires this field; it is fixed rather than user-selected.
   return { name: values.name.trim(), amount: Number(values.price.trim().replace(',', '.')), currency: 'RUB',
     period: values.period.toUpperCase(), periodDays: values.period === 'custom' ? Number(values.periodDays) : null,

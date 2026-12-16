@@ -20,7 +20,7 @@ public class NotificationScheduler {
     private static final int LEAD_DAYS = 3;
 
     private final SubscriptionRepository subscriptionRepository;
-    private final NotificationService notificationService;
+    private final PaymentNotificationService paymentNotificationService;
     private final TelegramClient telegramClient;
 
     @EventListener(ApplicationReadyEvent.class)
@@ -32,10 +32,15 @@ public class NotificationScheduler {
         List<SubscriptionEntity> due = subscriptionRepository.findPaymentAlertCandidates(until);
 
         for (SubscriptionEntity s : due) {
-            notificationService.createPaymentAlert(s.getId(), s.getUser(), today, until).ifPresent(notification -> {
-                boolean sent = telegramClient.send(s.getUser().getTelegramChatId(), notification.getMessage());
-                notificationService.updateNotificationStatus(notification.getId(), sent);
-            });
+            paymentNotificationService
+                    .createPaymentAlert(s.getId(), s.getUser(), today, until)
+                    .ifPresent(notification -> {
+                        boolean sent = telegramClient.send(
+                                s.getUser().getTelegramChatId(),
+                                notification.getMessage()
+                        );
+                        paymentNotificationService.updateNotificationStatus(notification.getId(), sent);
+                    });
         }
     }
 }

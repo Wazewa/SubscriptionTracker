@@ -56,7 +56,7 @@ export default function SubscriptionForm({
     event.preventDefault();
     if (pending) return;
 
-    const validationErrors = validateSubscriptionForm(values, categories);
+    const validationErrors = validateSubscriptionForm(values, categories, undefined, initialSubscription?.nextPaymentDate);
     setErrors(validationErrors);
 
     if (Object.keys(validationErrors).length > 0) {

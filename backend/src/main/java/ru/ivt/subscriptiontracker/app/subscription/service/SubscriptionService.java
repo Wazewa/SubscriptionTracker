@@ -20,6 +20,9 @@ import ru.ivt.subscriptiontracker.app.category.entity.CategoryEntity;
 import ru.ivt.subscriptiontracker.app.category.exception.CategoryNotFoundException;
 import ru.ivt.subscriptiontracker.app.category.repository.CategoryRepository;
 
+import ru.ivt.subscriptiontracker.app.template.Template;
+import ru.ivt.subscriptiontracker.app.template.TemplateService;
+
 import java.time.LocalDate;
 import java.util.List;
 
@@ -27,6 +30,7 @@ import java.util.List;
 @Service
 @AllArgsConstructor
 public class SubscriptionService {
+    private final TemplateService templateService;
     private final SubscriptionRepository subscriptionRepository;
     private final UserService userService;
     private final CurrentUserService currentUserService;
@@ -55,6 +59,11 @@ public class SubscriptionService {
         subscriptionEntity.setCategory(category);
         subscriptionEntity.setStatus("ACTIVE");
         subscriptionEntity.setUser(user);
+        if (subscriptionRequest.templateId() != null) {
+            Template template = templateService.requirePublished(subscriptionRequest.templateId());
+            subscriptionEntity.setTemplate(template);
+            subscriptionEntity.setCustomName(!template.getName().equals(subscriptionRequest.name()));
+        }
 
         SubscriptionEntity saved = subscriptionRepository.save(subscriptionEntity);
 
@@ -80,6 +89,9 @@ public class SubscriptionService {
         CategoryEntity category = findCategoryById(subscriptionRequest.categoryId());
 
         LocalDate previousDate = subscriptionEntity.getNextPaymentDate();
+        if (subscriptionEntity.getTemplate() != null && !subscriptionRequest.name().equals(subscriptionEntity.getName())) {
+            subscriptionEntity.setCustomName(true);
+        }
         subscriptionMapper.updateEntity(subscriptionRequest, subscriptionEntity);
         subscriptionEntity.setCategory(category);
 

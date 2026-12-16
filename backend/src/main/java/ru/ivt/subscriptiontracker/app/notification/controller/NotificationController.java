@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import ru.ivt.subscriptiontracker.app.notification.dto.NotificationReadRequest;
 import ru.ivt.subscriptiontracker.app.notification.dto.NotificationReadResponse;
@@ -33,8 +33,8 @@ public class NotificationController {
             @ApiResponse(responseCode = "401", description = "Требуется авторизация")
     })
     @GetMapping
-    public ResponseEntity<List<NotificationResponse>> myNotifications() {
-        return ResponseEntity.ok(notificationService.myNotifications());
+    public List<NotificationResponse> myNotifications() {
+        return notificationService.myNotifications();
     }
 
     @Operation(summary = "Удалить уведомление из активной ленты")
@@ -44,9 +44,9 @@ public class NotificationController {
             @ApiResponse(responseCode = "404", description = "Активное уведомление не найдено у текущего пользователя")
     })
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteNotification(@PathVariable Long id) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteNotification(@PathVariable Long id) {
         notificationService.deleteNotification(id);
-        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Изменить статус прочтения уведомления")
@@ -57,9 +57,9 @@ public class NotificationController {
             @ApiResponse(responseCode = "404", description = "Уведомление не найдено у текущего пользователя")
     })
     @PatchMapping("/{id}/read")
-    public ResponseEntity<NotificationReadResponse> updateReadStatus(
+    public NotificationReadResponse updateReadStatus(
             @PathVariable Long id, @Valid @RequestBody NotificationReadRequest request) {
-        return ResponseEntity.ok(notificationService.updateReadStatus(id, request.read()));
+        return notificationService.updateReadStatus(id, request.read());
     }
 
     @Operation(summary = "Отправить сообщение в Telegram текущего пользователя")
@@ -69,10 +69,10 @@ public class NotificationController {
             @ApiResponse(responseCode = "401", description = "Требуется авторизация")
     })
     @PostMapping("/telegram/send")
-    public ResponseEntity<Void> sendToTelegram(
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void sendToTelegram(
             @Valid @RequestBody TelegramSendRequest request) {
         notificationService.sendToTelegram(request.message());
-        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Сохранить Telegram chat id текущего пользователя")
@@ -82,9 +82,9 @@ public class NotificationController {
             @ApiResponse(responseCode = "401", description = "Требуется авторизация")
     })
     @PutMapping("/settings/telegram")
-    public ResponseEntity<Void> updateTelegramSettings(
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateTelegramSettings(
             @Valid @RequestBody NotificationSettingsRequest request) {
         notificationService.updateTelegramChatId(request.telegramChatId());
-        return ResponseEntity.noContent().build();
     }
 }

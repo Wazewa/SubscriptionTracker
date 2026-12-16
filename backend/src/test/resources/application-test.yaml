@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/dummy
+    username: test
+    password: tes
+
+rate-limit:
+  auth-per-minute: 100000
+  api-per-minute: 100000

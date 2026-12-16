@@ -18,6 +18,17 @@ public record SubscriptionResponse (
         SubscriptionStatus status,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        Long categoryId
+        Long categoryId,
+        Long templateId,
+        String serviceDescription,
+        String iconUrl,
+        boolean customName
 ) {
+    public SubscriptionResponse(Long id, String name, BigDecimal amount, Currency currency, LocalDate nextPaymentDate,
+                                    String period, Integer periodDays, SubscriptionStatus status, OffsetDateTime createdAt,
+                                    OffsetDateTime updatedAt, Long categoryId) {
+        this(id, name, amount, currency, nextPaymentDate, period, periodDays, status,
+                createdAt, updatedAt, categoryId, null, null, null, false);
+    }
+
 }

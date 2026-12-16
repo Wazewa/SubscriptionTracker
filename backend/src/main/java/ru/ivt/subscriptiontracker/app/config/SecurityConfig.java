@@ -80,10 +80,18 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
+                        .requestMatchers("/api/admin/templates", "/api/admin/templates/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 
                 .exceptionHandling(exception -> exception
+                        .accessDeniedHandler((request, response, denied) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json");
+                            response.getWriter().write("""
+                                    {"timestamp":"%s","status":403,"message":"Access denied"}
+                                    """.formatted(java.time.Instant.now()));
+                        })
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType("application/json");

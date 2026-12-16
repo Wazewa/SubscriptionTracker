@@ -11,31 +11,21 @@ import ru.ivt.subscriptiontracker.app.dashboard.mapper.DashboardMapper;
 import ru.ivt.subscriptiontracker.app.dashboard.repository.DashboardRepository;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.subscription.entity.Currency;
-import ru.ivt.subscriptiontracker.app.subscription.entity.PeriodType;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionStatus;
+import ru.ivt.subscriptiontracker.app.subscription.schedule.SubscriptionBillingCalculator;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.YearMonth;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DashboardService {
-
-    private static final BigDecimal DAYS_IN_MONTH = BigDecimal.valueOf(30);
-    private static final BigDecimal WEEKS_IN_YEAR = BigDecimal.valueOf(52);
-    private static final BigDecimal MONTHS_IN_YEAR = BigDecimal.valueOf(12);
-    private static final String OTHER_CATEGORY = "Другое";
 
     private final DashboardRepository dashboardRepository;
     private final CurrentUserService currentUserService;
@@ -50,9 +40,14 @@ public class DashboardService {
         BigDecimal actualTotal = BigDecimal.ZERO;
 
         for (SubscriptionEntity subscription : subscriptions) {
-            monthlyTotal = monthlyTotal.add(calculateMonthlyEquivalent(subscription));
+            monthlyTotal = monthlyTotal.add(
+                    SubscriptionBillingCalculator.monthlyEquivalent(subscription)
+            );
 
-            int chargesCount = countChargesInMonth(subscription, month);
+            int chargesCount = SubscriptionBillingCalculator.countChargesInMonth(
+                    subscription,
+                    month
+            );
             actualTotal = actualTotal.add(subscription.getAmount()
                     .multiply(BigDecimal.valueOf(chargesCount)));
         }
@@ -89,33 +84,12 @@ public class DashboardService {
         }
 
         List<SubscriptionEntity> subscriptions = getActiveSubscriptions();
-
-        Map<Long, CategoryAccumulator> categories = new LinkedHashMap<>();
-
-        for (SubscriptionEntity subscription : subscriptions) {
-            int chargesCount = countChargesInMonth(subscription, month);
-
-            if (chargesCount == 0) {
-                continue;
-            }
-
-            BigDecimal amount = subscription.getAmount()
-                    .multiply(BigDecimal.valueOf(chargesCount));
-
-            Long categoryId = subscription.getCategory().getId();
-            String categoryName = subscription.getCategory().getName();
-
-            CategoryAccumulator accumulator = categories.computeIfAbsent(
-                    categoryId,
-                    key -> new CategoryAccumulator(categoryId, categoryName)
-            );
-
-            accumulator.amount = accumulator.amount.add(amount);
-        }
-
-        List<DashboardCategoryResponse.CurrencyCategoryBreakdown> result = categories.isEmpty()
-                ? List.of()
-                : List.of(buildCategoryBreakdown(categories, effectiveThreshold));
+        List<DashboardCategoryResponse.CurrencyCategoryBreakdown> result =
+                CategoryExpenseCalculator.calculate(
+                        subscriptions,
+                        month,
+                        effectiveThreshold
+                );
 
         log.info("Dashboard category expenses requested for user={}, month={}",
                 currentUserService.getEmail(), month);
@@ -175,187 +149,5 @@ public class DashboardService {
 
     private YearMonth resolveMonth(YearMonth month) {
         return month == null ? YearMonth.now() : month;
-    }
-
-    private BigDecimal calculateMonthlyEquivalent(SubscriptionEntity subscription) {
-        BigDecimal amount = subscription.getAmount();
-
-        return switch (subscription.getPeriod()) {
-            case WEEKLY -> amount.multiply(WEEKS_IN_YEAR)
-                    .divide(MONTHS_IN_YEAR, 2, RoundingMode.HALF_UP);
-
-            case MONTHLY -> amount;
-
-            case YEARLY -> amount.divide(
-                    MONTHS_IN_YEAR,
-                    2,
-                    RoundingMode.HALF_UP
-            );
-
-            case CUSTOM -> {
-                Integer periodDays = subscription.getPeriodDays();
-
-                if (periodDays == null || periodDays <= 0) {
-                    log.warn("Invalid custom period for subscription id={}", subscription.getId());
-                    yield BigDecimal.ZERO;
-                }
-
-                yield amount.multiply(DAYS_IN_MONTH)
-                        .divide(
-                                BigDecimal.valueOf(periodDays),
-                                2,
-                                RoundingMode.HALF_UP
-                        );
-            }
-        };
-    }
-
-    private int countChargesInMonth(
-            SubscriptionEntity subscription,
-            YearMonth month
-    ) {
-        LocalDate anchor = subscription.getNextPaymentDate();
-        LocalDate start = month.atDay(1);
-        LocalDate end = month.atEndOfMonth();
-
-        OffsetDateTime createdAt = subscription.getCreatedAt();
-        if (createdAt != null && createdAt.toLocalDate().isAfter(start)) {
-            start = createdAt.toLocalDate();
-        }
-
-        if (start.isAfter(end)) {
-            return 0;
-        }
-
-        if (subscription.getPeriod() == PeriodType.CUSTOM) {
-            Integer periodDays = subscription.getPeriodDays();
-
-            if (periodDays == null || periodDays <= 0) {
-                log.warn("Invalid custom period for subscription id={}", subscription.getId());
-                return 0;
-            }
-        }
-
-        long daysBetween = ChronoUnit.DAYS.between(anchor, start);
-
-        long index = switch (subscription.getPeriod()) {
-            case WEEKLY -> Math.floorDiv(daysBetween, 7);
-
-            case MONTHLY -> ChronoUnit.MONTHS.between(
-                    YearMonth.from(anchor),
-                    month
-            );
-
-            case YEARLY -> ChronoUnit.YEARS.between(anchor, start);
-
-            case CUSTOM -> Math.floorDiv(
-                    daysBetween,
-                    subscription.getPeriodDays().longValue()
-            );
-        };
-
-        LocalDate occurrence = occurrenceAt(subscription, index);
-
-        while (occurrence.isBefore(start)) {
-            index++;
-            occurrence = occurrenceAt(subscription, index);
-        }
-
-        while (occurrenceAt(subscription, index - 1).isAfter(start)
-                || occurrenceAt(subscription, index - 1).isEqual(start)) {
-            index--;
-            occurrence = occurrenceAt(subscription, index);
-        }
-
-        int count = 0;
-
-        while (!occurrence.isAfter(end)) {
-            count++;
-            index++;
-            occurrence = occurrenceAt(subscription, index);
-        }
-
-        return count;
-    }
-
-    private LocalDate occurrenceAt(SubscriptionEntity subscription, long index) {
-        LocalDate anchor = subscription.getNextPaymentDate();
-
-        return switch (subscription.getPeriod()) {
-            case WEEKLY -> anchor.plusWeeks(index);
-
-            case MONTHLY -> anchor.plusMonths(index);
-
-            case YEARLY -> anchor.plusYears(index);
-
-            case CUSTOM -> anchor.plusDays(
-                    index * subscription.getPeriodDays()
-            );
-        };
-    }
-
-    private DashboardCategoryResponse.CurrencyCategoryBreakdown buildCategoryBreakdown(
-            Map<Long, CategoryAccumulator> categories,
-            BigDecimal threshold
-    ) {
-        BigDecimal total = categories.values().stream()
-                .map(category -> category.amount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        List<DashboardCategoryResponse.CategoryExpense> result = new ArrayList<>();
-        BigDecimal otherAmount = BigDecimal.ZERO;
-
-        for (CategoryAccumulator category : categories.values()) {
-            BigDecimal percentage = calculatePercentage(category.amount, total);
-
-            if (percentage.compareTo(threshold) < 0) {
-                otherAmount = otherAmount.add(category.amount);
-                continue;
-            }
-
-            result.add(new DashboardCategoryResponse.CategoryExpense(
-                    category.id,
-                    category.name,
-                    category.amount.setScale(2, RoundingMode.HALF_UP),
-                    percentage,
-                    false
-            ));
-        }
-
-        if (otherAmount.compareTo(BigDecimal.ZERO) > 0) {
-            result.add(new DashboardCategoryResponse.CategoryExpense(
-                    null,
-                    OTHER_CATEGORY,
-                    otherAmount.setScale(2, RoundingMode.HALF_UP),
-                    calculatePercentage(otherAmount, total),
-                    true
-            ));
-        }
-
-        return new DashboardCategoryResponse.CurrencyCategoryBreakdown(
-                Currency.RUB,
-                total.setScale(2, RoundingMode.HALF_UP),
-                result
-        );
-    }
-
-    private BigDecimal calculatePercentage(BigDecimal amount, BigDecimal total) {
-        if (total.compareTo(BigDecimal.ZERO) == 0) {
-            return BigDecimal.ZERO;
-        }
-
-        return amount.multiply(BigDecimal.valueOf(100))
-                .divide(total, 2, RoundingMode.HALF_UP);
-    }
-
-    private static class CategoryAccumulator {
-        private final Long id;
-        private final String name;
-        private BigDecimal amount = BigDecimal.ZERO;
-
-        private CategoryAccumulator(Long id, String name) {
-            this.id = id;
-            this.name = name;
-        }
     }
 }

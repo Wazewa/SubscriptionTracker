@@ -11,7 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
+import ru.ivt.subscriptiontracker.app.notification.service.PaymentNotificationService;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
@@ -51,7 +51,7 @@ class SubscriptionServiceTest {
     @Mock private CurrentUserService currentUserService;
     @Mock private SubscriptionMapper subscriptionMapper;
     @Mock private CategoryRepository categoryRepository;
-    @Mock private NotificationService notificationService;
+    @Mock private PaymentNotificationService paymentNotificationService;
 
     @InjectMocks private SubscriptionService subscriptionService;
 
@@ -129,7 +129,7 @@ class SubscriptionServiceTest {
 
             assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.plusWeeks(1));
-            verify(notificationService).archivePaymentAlerts(currentUser, ownSubscription);
+            verify(paymentNotificationService).archivePaymentAlerts(currentUser, ownSubscription);
         }
 
         @Test
@@ -141,12 +141,12 @@ class SubscriptionServiceTest {
             subscriptionService.updateStatus(10L, SubscriptionStatus.PAUSED);
             assertThat(ownSubscription.getStatus()).isEqualTo("PAUSED");
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.minusDays(8));
-            verify(notificationService).pausePaymentAlerts(currentUser, ownSubscription);
+            verify(paymentNotificationService).pausePaymentAlerts(currentUser, ownSubscription);
 
             subscriptionService.updateStatus(10L, SubscriptionStatus.ACTIVE);
             assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(today.plusDays(6));
-            verify(notificationService).resumePaymentReminders(currentUser, ownSubscription);
+            verify(paymentNotificationService).resumePaymentReminders(currentUser, ownSubscription);
         }
     }
 
@@ -178,6 +178,8 @@ class SubscriptionServiceTest {
             LocalDate expected = switch (period) {
                 case WEEKLY -> today.plusWeeks(1);
                 case MONTHLY -> today.plusMonths(1);
+                case QUARTERLY -> today.plusMonths(3);
+                case SEMI_ANNUALLY -> today.plusMonths(6);
                 case YEARLY -> today.plusYears(1);
                 case CUSTOM -> today.plusDays(90);
             };
@@ -201,6 +203,24 @@ class SubscriptionServiceTest {
 
             assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(nextPaymentDate);
             verify(subscriptionRepository).saveAndFlush(ownSubscription);
+        }
+
+        @Test
+        @DisplayName("early payment keeps the schedule: next date is counted from the planned date")
+        void earlyPaymentCountsFromPlannedDate() {
+            LocalDate planned = LocalDate.now().plusDays(2);
+            ownSubscription.setStatus("ACTIVE");
+            ownSubscription.setNextPaymentDate(planned);
+            ownSubscription.setPeriod(PeriodType.MONTHLY);
+            when(subscriptionRepository.findByIdAndUser(10L, currentUser))
+                    .thenReturn(Optional.of(ownSubscription));
+            when(paymentNotificationService.hasUpcomingReminder(ownSubscription)).thenReturn(true);
+            when(subscriptionRepository.saveAndFlush(ownSubscription)).thenReturn(ownSubscription);
+
+            subscriptionService.confirmPayment(10L);
+
+            assertThat(ownSubscription.getStatus()).isEqualTo("ACTIVE");
+            assertThat(ownSubscription.getNextPaymentDate()).isEqualTo(planned.plusMonths(1));
         }
 
         @Test
@@ -230,7 +250,7 @@ class SubscriptionServiceTest {
                     .isEqualTo(LocalDate.now().minusDays(1));
             assertThat(ownSubscription.getStatus()).isEqualTo("UNPAID");
             verify(subscriptionRepository, never()).saveAndFlush(any());
-            verify(notificationService, never()).recordPaymentSuccess(any(), any());
+            verify(paymentNotificationService, never()).recordPaymentSuccess(any(), any());
         }
     }
 
@@ -295,6 +315,26 @@ class SubscriptionServiceTest {
 
             verify(subscriptionRepository, never()).save(any(SubscriptionEntity.class));
             verify(subscriptionMapper, never()).toEntity(any(SubscriptionRequest.class));
+        }
+
+        @Test
+        @DisplayName("rejects payment date in the past without saving")
+        void rejectsPastPaymentDate() {
+            SubscriptionRequest past = new SubscriptionRequest(
+                    "Netflix",
+                    new BigDecimal("15.00"),
+                    Currency.RUB,
+                    LocalDate.now().minusDays(1),
+                    PeriodType.MONTHLY,
+                    null,
+                    1L
+            );
+
+            assertThatThrownBy(() -> subscriptionService.createSubscription(past))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Next payment date");
+
+            verify(subscriptionRepository, never()).save(any(SubscriptionEntity.class));
         }
     }
 
@@ -362,6 +402,7 @@ class SubscriptionServiceTest {
             assertThat(ownSubscription.getCategory()).isEqualTo(category);
             verify(subscriptionMapper).updateEntity(validRequest, ownSubscription);
             verify(subscriptionRepository).save(ownSubscription);
+            verify(paymentNotificationService).refreshPaymentAlerts(eq(currentUser), eq(ownSubscription), any());
         }
 
         @Test
@@ -390,6 +431,58 @@ class SubscriptionServiceTest {
             assertThatThrownBy(() ->
                     subscriptionService.updateMySubscriptions(20L, validRequest))
                     .isInstanceOf(SubscriptionNotFoundException.class);
+
+            verify(subscriptionMapper, never()).updateEntity(any(), any());
+            verify(subscriptionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("allows editing an overdue subscription when its payment date is unchanged")
+        void allowsUnchangedPastPaymentDate() {
+            LocalDate overdue = LocalDate.now().minusDays(3);
+            ownSubscription.setNextPaymentDate(overdue);
+            SubscriptionRequest request = new SubscriptionRequest(
+                    "Новое имя",
+                    new BigDecimal("15.00"),
+                    Currency.RUB,
+                    overdue,
+                    PeriodType.MONTHLY,
+                    null,
+                    1L
+            );
+            when(currentUserService.getEmail()).thenReturn("me@example.com");
+            when(userService.findByEmail("me@example.com")).thenReturn(currentUser);
+            when(subscriptionRepository.findById(10L)).thenReturn(Optional.of(ownSubscription));
+            when(subscriptionRepository.save(ownSubscription)).thenReturn(ownSubscription);
+            when(categoryRepository.findById(1L)).thenReturn(Optional.of(category));
+            when(subscriptionMapper.toResponse(ownSubscription)).thenReturn(response(10L));
+
+            subscriptionService.updateMySubscriptions(10L, request);
+
+            verify(subscriptionMapper).updateEntity(request, ownSubscription);
+            verify(subscriptionRepository).save(ownSubscription);
+        }
+
+        @Test
+        @DisplayName("rejects changing the payment date to another date in the past")
+        void rejectsChangedPastPaymentDate() {
+            ownSubscription.setNextPaymentDate(LocalDate.now().minusDays(3));
+            SubscriptionRequest request = new SubscriptionRequest(
+                    "Netflix",
+                    new BigDecimal("15.00"),
+                    Currency.RUB,
+                    LocalDate.now().minusDays(2),
+                    PeriodType.MONTHLY,
+                    null,
+                    1L
+            );
+            when(currentUserService.getEmail()).thenReturn("me@example.com");
+            when(userService.findByEmail("me@example.com")).thenReturn(currentUser);
+            when(subscriptionRepository.findById(10L)).thenReturn(Optional.of(ownSubscription));
+
+            assertThatThrownBy(() -> subscriptionService.updateMySubscriptions(10L, request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Next payment date");
 
             verify(subscriptionMapper, never()).updateEntity(any(), any());
             verify(subscriptionRepository, never()).save(any());

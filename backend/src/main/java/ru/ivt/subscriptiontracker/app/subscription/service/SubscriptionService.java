@@ -5,8 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ivt.subscriptiontracker.app.security.CurrentUserService;
-import ru.ivt.subscriptiontracker.app.notification.service.NotificationService;
-import ru.ivt.subscriptiontracker.app.subscription.SubscriptionLimits;
+import ru.ivt.subscriptiontracker.app.notification.service.PaymentNotificationService;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionRequest;
 import ru.ivt.subscriptiontracker.app.subscription.dto.SubscriptionResponse;
 import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
@@ -14,26 +13,30 @@ import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionStatus;
 import ru.ivt.subscriptiontracker.app.subscription.exception.SubscriptionNotFoundException;
 import ru.ivt.subscriptiontracker.app.subscription.mapper.SubscriptionMapper;
 import ru.ivt.subscriptiontracker.app.subscription.repository.SubscriptionRepository;
+import ru.ivt.subscriptiontracker.app.subscription.schedule.SubscriptionBillingCalculator;
 import ru.ivt.subscriptiontracker.app.user.entity.User;
 import ru.ivt.subscriptiontracker.app.user.service.UserService;
 import ru.ivt.subscriptiontracker.app.category.entity.CategoryEntity;
 import ru.ivt.subscriptiontracker.app.category.exception.CategoryNotFoundException;
 import ru.ivt.subscriptiontracker.app.category.repository.CategoryRepository;
 
+import ru.ivt.subscriptiontracker.app.template.Template;
+import ru.ivt.subscriptiontracker.app.template.TemplateService;
+
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Slf4j
 @Service
 @AllArgsConstructor
 public class SubscriptionService {
+    private final TemplateService templateService;
     private final SubscriptionRepository subscriptionRepository;
     private final UserService userService;
     private final CurrentUserService currentUserService;
     private final SubscriptionMapper subscriptionMapper;
     private final CategoryRepository categoryRepository;
-    private final NotificationService notificationService;
+    private final PaymentNotificationService paymentNotificationService;
 
     @Transactional(readOnly = true)
     public List<SubscriptionResponse> findMySubscriptions() {
@@ -46,6 +49,7 @@ public class SubscriptionService {
 
     @Transactional
     public SubscriptionResponse createSubscription(SubscriptionRequest subscriptionRequest) {
+        requireNotPastPaymentDate(subscriptionRequest.nextPaymentDate());
         User user = userService.findByEmail(currentUserService.getEmail());
 
         SubscriptionEntity subscriptionEntity =
@@ -55,6 +59,11 @@ public class SubscriptionService {
         subscriptionEntity.setCategory(category);
         subscriptionEntity.setStatus("ACTIVE");
         subscriptionEntity.setUser(user);
+        if (subscriptionRequest.templateId() != null) {
+            Template template = templateService.requirePublished(subscriptionRequest.templateId());
+            subscriptionEntity.setTemplate(template);
+            subscriptionEntity.setCustomName(!template.getName().equals(subscriptionRequest.name()));
+        }
 
         SubscriptionEntity saved = subscriptionRepository.save(subscriptionEntity);
 
@@ -73,20 +82,26 @@ public class SubscriptionService {
     ) {
         SubscriptionEntity subscriptionEntity = requiredOwnSubscription(id);
 
+        if (!subscriptionRequest.nextPaymentDate().equals(subscriptionEntity.getNextPaymentDate())) {
+            requireNotPastPaymentDate(subscriptionRequest.nextPaymentDate());
+        }
+
         CategoryEntity category = findCategoryById(subscriptionRequest.categoryId());
 
+        LocalDate previousDate = subscriptionEntity.getNextPaymentDate();
+        if (subscriptionEntity.getTemplate() != null && !subscriptionRequest.name().equals(subscriptionEntity.getName())) {
+            subscriptionEntity.setCustomName(true);
+        }
         subscriptionMapper.updateEntity(subscriptionRequest, subscriptionEntity);
         subscriptionEntity.setCategory(category);
 
         SubscriptionEntity saved = subscriptionRepository.save(subscriptionEntity);
+        paymentNotificationService.refreshPaymentAlerts(saved.getUser(), saved, previousDate);
 
         log.info("Updated subscription id={} for user id={}", saved.getId(), saved.getUser().getUserId());
 
-        return subscriptionMapper.toResponse(
-                saved
-        );
+        return subscriptionMapper.toResponse(saved);
     }
-
 
     @Transactional
     public SubscriptionResponse confirmPayment(Long id) {
@@ -97,16 +112,22 @@ public class SubscriptionService {
         LocalDate today = LocalDate.now();
         String status = subscription.getStatus();
         boolean activeAndConfirmable = SubscriptionStatus.ACTIVE.name().equals(status)
-                && (!subscription.getNextPaymentDate().isAfter(today) || notificationService.hasUpcomingReminder(subscription));
+                && (!subscription.getNextPaymentDate().isAfter(today) || paymentNotificationService.hasUpcomingReminder(subscription));
         if (!SubscriptionStatus.UNPAID.name().equals(status) && !activeAndConfirmable) {
             throw new IllegalArgumentException("Subscription has no payment to confirm");
         }
 
-        subscription.setNextPaymentDate(paymentDate(subscription, today, 1));
+        // Досрочная оплата не должна сдвигать расписание: период считается от плановой даты.
+        // Просроченную подписку по-прежнему отсчитываем от сегодняшнего дня.
+        LocalDate plannedDate = subscription.getNextPaymentDate();
+        boolean unpaidOrOverdue = SubscriptionStatus.UNPAID.name().equals(status) || plannedDate.isBefore(today);
+        subscription.setNextPaymentDate(
+                SubscriptionBillingCalculator.paymentDate(subscription, unpaidOrOverdue ? today : plannedDate, 1)
+        );
         subscription.setStatus(SubscriptionStatus.ACTIVE.name());
 
         SubscriptionEntity saved = subscriptionRepository.saveAndFlush(subscription);
-        notificationService.recordPaymentSuccess(user, saved);
+        paymentNotificationService.recordPaymentSuccess(user, saved);
         log.info("Confirmed payment for subscription id={} for user id={}", id, user.getUserId());
         return subscriptionMapper.toResponse(saved);
     }
@@ -122,15 +143,26 @@ public class SubscriptionService {
         }
 
         if (status == SubscriptionStatus.ACTIVE && previous == SubscriptionStatus.UNPAID) {
-            subscription.setNextPaymentDate(paymentDate(subscription, LocalDate.now(), 1));
-            notificationService.archivePaymentAlerts(user, subscription);
+            subscription.setNextPaymentDate(
+                    SubscriptionBillingCalculator.paymentDate(
+                            subscription,
+                            LocalDate.now(),
+                            1
+                    )
+            );
+            paymentNotificationService.archivePaymentAlerts(user, subscription);
         }
         if (status == SubscriptionStatus.ACTIVE && previous == SubscriptionStatus.PAUSED) {
-            resumePaymentSchedule(subscription, LocalDate.now());
-            notificationService.resumePaymentReminders(user, subscription);
+            subscription.setNextPaymentDate(
+                    SubscriptionBillingCalculator.resumePaymentDate(
+                            subscription,
+                            LocalDate.now()
+                    )
+            );
+            paymentNotificationService.resumePaymentReminders(user, subscription);
         }
         if (status == SubscriptionStatus.PAUSED) {
-            notificationService.pausePaymentAlerts(user, subscription);
+            paymentNotificationService.pausePaymentAlerts(user, subscription);
         }
         subscription.setStatus(status.name());
         return subscriptionMapper.toResponse(subscription);
@@ -142,48 +174,6 @@ public class SubscriptionService {
         subscriptionRepository.delete(subscriptionEntity);
 
         log.info("Deleted subscription id={} for user id={}", id, subscriptionEntity.getUser().getUserId());
-    }
-
-    private void resumePaymentSchedule(SubscriptionEntity subscription, LocalDate today) {
-        LocalDate anchor = subscription.getNextPaymentDate();
-        if (!anchor.isBefore(today)) {
-            return;
-        }
-
-        long periods = switch (subscription.getPeriod()) {
-            case WEEKLY -> ChronoUnit.WEEKS.between(anchor, today);
-            case MONTHLY -> ChronoUnit.MONTHS.between(anchor, today);
-            case YEARLY -> ChronoUnit.YEARS.between(anchor, today);
-            case CUSTOM -> ChronoUnit.DAYS.between(anchor, today) / customPeriodDays(subscription);
-        };
-        LocalDate next = paymentDate(subscription, anchor, periods);
-        subscription.setNextPaymentDate(next.isBefore(today)
-                ? paymentDate(subscription, anchor, periods + 1)
-                : next);
-    }
-
-    private LocalDate paymentDate(SubscriptionEntity subscription, LocalDate anchor, long periods) {
-        return switch (subscription.getPeriod()) {
-            case WEEKLY -> anchor.plusWeeks(periods);
-            case MONTHLY -> anchor.plusMonths(periods);
-            case YEARLY -> anchor.plusYears(periods);
-            case CUSTOM -> anchor.plusDays(periods * customPeriodDays(subscription));
-        };
-    }
-
-    private int customPeriodDays(SubscriptionEntity subscription) {
-        Integer periodDays = subscription.getPeriodDays();
-        if (periodDays == null
-                || periodDays < SubscriptionLimits.MIN_PERIOD_DAYS
-                || periodDays > SubscriptionLimits.MAX_PERIOD_DAYS) {
-            throw new IllegalArgumentException(
-                    "Custom subscription requires a period between "
-                            + SubscriptionLimits.MIN_PERIOD_DAYS
-                            + " and "
-                            + SubscriptionLimits.MAX_PERIOD_DAYS
-                            + " days");
-        }
-        return periodDays;
     }
 
     private CategoryEntity findCategoryById(Long categoryId) {
@@ -211,5 +201,11 @@ public class SubscriptionService {
         }
 
         return entity;
+    }
+
+    private static void requireNotPastPaymentDate(LocalDate date) {
+        if (date.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Next payment date must be today or in the future");
+        }
     }
 }

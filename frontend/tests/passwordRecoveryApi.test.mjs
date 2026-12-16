@@ -41,6 +41,8 @@ test('bad input sends nothing and network failure cannot claim successful reset'
 const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
 const { window } = dom;
 Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, Event: window.Event, IS_REACT_ACT_ENVIRONMENT: true });
+window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+window.HTMLDialogElement.prototype.close = function () { this.open = false; };
 const { createRoot } = await import('react-dom/client');
 const { createMemoryRouter, Outlet, RouterProvider, useLocation } = await import('react-router-dom');
 const compiler = await createServer({ configFile: false, cacheDir: 'node_modules/.vite-recovery-api-tests',
@@ -48,15 +50,16 @@ const compiler = await createServer({ configFile: false, cacheDir: 'node_modules
 after(async () => { await compiler.close(); window.close(); });
 const { default: Page } = await compiler.ssrLoadModule('/src/pages/PasswordRecovery.tsx');
 const { AuthProvider } = await compiler.ssrLoadModule('/src/auth/AuthProvider.tsx');
+const { UnsavedChangesProvider } = await compiler.ssrLoadModule('/src/components/UnsavedChanges.tsx');
 function Login() { return h('p', null, useLocation().state?.notice || 'Вход'); }
 async function mount(t, route, respond, validate = () => new Response(null, { status: 204 })) {
   const calls = []; window.sessionStorage.clear();
   t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push({ url, options }); return url.endsWith('/reset-password/validate') ? validate(url, options) : respond(url, options); });
-  const router = createMemoryRouter([{ element: h(AuthProvider, null, h(Outlet)), children: [
+  const router = createMemoryRouter([{ element: h(AuthProvider, null, h(UnsavedChangesProvider, null, h(Outlet))), children: [
     { path: '/forgot-password', element: h(Page, { kind: 'forgot' }) },
     { path: '/reset-password', element: h(Page, { kind: 'reset' }) },
     { path: '/login', element: h(Login) },
-  ] }], { initialEntries: [route] });
+  ] }], { initialEntries: ['/login', route] });
   const root = createRoot(document.querySelector('#root'));
   t.after(async () => { await act(() => root.unmount()); router.dispose(); });
   await act(() => root.render(h(RouterProvider, { router })));
@@ -70,21 +73,78 @@ async function fill(id, value) {
 async function submit() { await act(() => document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))); }
 async function passwords() { await fill('newPassword', 'ExamplePassword123'); await fill('confirmNewPassword', 'ExamplePassword123'); }
 
+function unloadBlocked() {
+  return !window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }));
+}
+
+function click(selector) {
+  const element = document.querySelector(selector);
+  assert.ok(element, selector);
+  return act(() => element.click());
+}
+
+test('email draft warns on links, Back, and tab unload and is kept when staying', async t => {
+  const { router, calls } = await mount(t, '/forgot-password', () => { throw new Error('Unexpected request'); });
+  assert.equal(unloadBlocked(), false);
+  await click('a[href="/login"]');
+  assert.equal(router.state.location.pathname, '/login');
+  assert.equal(document.querySelector('dialog'), null);
+  await act(() => router.navigate(-1));
+
+  await fill('recovery-email', 'draft@example.com');
+  assert.equal(unloadBlocked(), true);
+  await click('a[href="/login"]');
+  assert.equal(router.state.location.pathname, '/forgot-password');
+  assert.equal(document.querySelector('dialog h2')?.textContent, 'Вы уверены, что хотите уйти?');
+  await click('dialog button:first-child');
+  assert.equal(document.querySelector('dialog'), null);
+  assert.equal(document.getElementById('recovery-email').value, 'draft@example.com');
+
+  await act(() => router.navigate(-1));
+  assert.equal(router.state.location.pathname, '/forgot-password');
+  assert.ok(document.querySelector('dialog[open]'));
+  await click('dialog button:last-child');
+  assert.equal(router.state.location.pathname, '/login');
+  assert.equal(unloadBlocked(), false);
+  assert.equal(calls.length, 0);
+});
+
+test('clearing the email draft restores navigation without warnings', async t => {
+  const { router } = await mount(t, '/forgot-password', () => { throw new Error('Unexpected request'); });
+  await fill('recovery-email', 'draft@example.com');
+  assert.equal(unloadBlocked(), true);
+  await fill('recovery-email', '');
+  assert.equal(unloadBlocked(), false);
+  await click('a[href="/login"]');
+  assert.equal(router.state.location.pathname, '/login');
+  assert.equal(document.querySelector('dialog'), null);
+});
+
 test('email form waits for server and shows neutral success only after 202; double submit is blocked', async t => {
   const deferred = Promise.withResolvers();
-  const { calls } = await mount(t, '/forgot-password', () => deferred.promise);
+  const { calls, router } = await mount(t, '/forgot-password', () => deferred.promise);
   await fill('recovery-email', 'unknown@example.com');
   await submit(); await submit();
   assert.equal(calls.length, 1); assert.ok(document.querySelector('button[type="submit"]').disabled);
+  assert.equal(unloadBlocked(), true);
   assert.doesNotMatch(document.body.textContent, /Проверьте почту/);
   await act(() => deferred.resolve(new Response(null, { status: 202 })));
   assert.match(document.body.textContent, /Если аккаунт с таким Email существует/);
+  assert.equal(unloadBlocked(), false);
+  await click('a[href="/login"]');
+  assert.equal(router.state.location.pathname, '/login');
+  assert.equal(document.querySelector('dialog'), null);
 });
 test('recovery server error keeps email and permits deliberate retry', async t => {
   let attempt = 0;
   await mount(t, '/forgot-password', () => new Response(null, { status: ++attempt === 1 ? 429 : 202 }));
   await fill('recovery-email', 'unknown@example.com'); await submit();
   assert.match(document.querySelector('[role="alert"]').textContent, /Слишком много/);
+  assert.equal(document.getElementById('recovery-email').value, 'unknown@example.com');
+  assert.equal(unloadBlocked(), true);
+  await click('a[href="/login"]');
+  assert.ok(document.querySelector('dialog[open]'));
+  await click('dialog button:first-child');
   assert.equal(document.getElementById('recovery-email').value, 'unknown@example.com');
   await submit(); assert.match(document.body.textContent, /Проверьте почту/);
 });
@@ -123,6 +183,7 @@ test('missing or duplicate token sends nothing; leaving in-flight recovery abort
   await act(() => router.navigate('/forgot-password'));
   await fill('recovery-email', 'a@example.com'); await submit();
   await act(() => router.navigate('/login'));
+  await click('dialog button:last-child');
   assert.ok(calls[0].options.signal.aborted);
   await act(() => deferred.resolve(new Response(null, { status: 202 })));
   assert.equal(router.state.location.pathname, '/login');

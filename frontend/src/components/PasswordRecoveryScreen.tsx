@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from './Logo';
 import PasswordInput from './PasswordInput';
+import { useUnsavedChanges } from './UnsavedChanges';
 import mailIcon from '../assets/icons/mail.svg';
 import lock1Icon from '../assets/icons/lock1.svg';
 import lock2Icon from '../assets/icons/lock2.svg';
@@ -12,6 +13,7 @@ export type RecoveryStatus = 'checking' | 'check-error' | 'idle' | 'pending' | '
 type Props = {
   kind: 'forgot' | 'reset';
   status: RecoveryStatus;
+  protectEmailDraft?: boolean;
   errorMessage?: string;
   onRetryCheck?: () => void;
   onSubmit?: (values: { email: string } | ResetPasswordValues) => void;
@@ -46,7 +48,7 @@ function ResetPasswordField({ id, label, icon, placeholder, error, disabled, val
   </div>;
 }
 
-export default function PasswordRecoveryScreen({ kind, status, onSubmit, errorMessage, onRetryCheck }: Props) {
+export default function PasswordRecoveryScreen({ kind, status, protectEmailDraft = false, onSubmit, errorMessage, onRetryCheck }: Props) {
   const [email, setEmail] = useState('');
   const [passwords, setPasswords] = useState<ResetPasswordValues>({ newPassword: '', confirmNewPassword: '' });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -56,6 +58,7 @@ export default function PasswordRecoveryScreen({ kind, status, onSubmit, errorMe
   const invalid = kind === 'reset' && ['invalid', 'expired', 'used'].includes(status);
   const success = status === 'success';
   const unavailable = status === 'unavailable' || !onSubmit;
+  useUnsavedChanges(protectEmailDraft && kind === 'forgot' && !success && email.trim().length > 0);
 
   useEffect(() => {
     document.title = `${kind === 'forgot' ? 'Восстановление пароля' : 'Создание нового пароля'} — Трекер подписок`;

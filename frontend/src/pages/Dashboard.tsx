@@ -10,7 +10,7 @@ import { useDashboard, type DemoScenario } from '../dashboard/useDashboard';
 import { createDashboardApi } from '../dashboard/api';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { HttpError } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
+import { useSessionExpiry } from '../auth/useSessionExpiry';
 import { localDateKey } from '../dashboard/model';
 import type { DashboardStatsState } from '../dashboard/statsModel';
 
@@ -21,7 +21,7 @@ const scenarios: { value: DemoScenario; title: string }[] = [
 const actionClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#f445db] px-5 py-3 text-sm text-white shadow-sm hover:bg-[#dc34c4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a91e9e]';
 
 export default function Dashboard() {
-  const { logout } = useAuth();
+  const expireSession = useSessionExpiry();
   const [modal, setModal] = useState<'payments' | 'categories' | null>(null);
   const [scenario, setScenario] = useState<DemoScenario>('data');
   const currentMonth = localDateKey().slice(0, 7);
@@ -29,8 +29,8 @@ export default function Dashboard() {
   const { state, isDemo, reload } = useDashboard(scenario, selectedMonth || currentMonth);
   const loadCategories = useCallback(async (period: string, signal: AbortSignal) => {
     try { return await createDashboardApi(import.meta.env.VITE_API_BASE_URL || '/api').categories(readSession(TOKEN_KEY) || '', period, signal); }
-    catch (error) { if (!signal.aborted && error instanceof HttpError && error.status === 401) logout(); throw error; }
-  }, [logout]);
+    catch (error) { if (!signal.aborted && error instanceof HttpError && error.status === 401) expireSession(); throw error; }
+  }, [expireSession]);
   const statsState: DashboardStatsState = state.kind === 'ready' ? { kind: 'ready', data: state.stats } : { kind: state.kind };
   const upcomingState: UpcomingPaymentsState = state.kind === 'ready' ? { kind: 'ready', payments: state.data.upcoming } : { kind: state.kind };
   return (

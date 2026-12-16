@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuth } from '../auth/AuthProvider';
+import { useSessionExpiry } from '../auth/useSessionExpiry';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import { HttpError } from '../api/client';
 import { createInboxApi, type PaymentCandidate } from './api';
@@ -8,7 +8,7 @@ import type { InboxNotification } from './inboxModel';
 
 type InboxResult = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: InboxNotification[] };
 export function useInbox(enabled: boolean, open: boolean) {
-  const { logout } = useAuth();
+  const expireSession = useSessionExpiry();
   const [state, setState] = useState<InboxResult>({ kind: 'loading' });
   const [paymentState, setPaymentState] = useState<{ kind: 'loading' | 'error' | 'ready'; items: PaymentCandidate[] }>({ kind: 'loading', items: [] });
   const [revision, setRevision] = useState(0);
@@ -35,7 +35,7 @@ export function useInbox(enabled: boolean, open: boolean) {
     const controller = new AbortController();
     const api = createInboxApi(import.meta.env.VITE_API_BASE_URL || '/api');
     const started = generation.current;
-    const unauthorized = (error: unknown) => { if (error instanceof HttpError && error.status === 401) logout(); };
+    const unauthorized = (error: unknown) => { if (error instanceof HttpError && error.status === 401) expireSession(); };
     // Keep an open card/modal mounted during refresh and in-flight read requests.
     api.list(readSession(TOKEN_KEY) ?? '', controller.signal).then(items => {
       if (controller.signal.aborted) return;
@@ -47,7 +47,7 @@ export function useInbox(enabled: boolean, open: boolean) {
         .catch(error => { if (!controller.signal.aborted) { unauthorized(error); setPaymentState({ kind: 'error', items: [] }); } });
     }
     return () => controller.abort();
-  }, [enabled, open, revision, logout, reload]);
+  }, [enabled, open, revision, expireSession, reload]);
   async function markRead(id: string) {
     if (!enabled || mutations.current.has(id) || state.kind !== 'ready' || !state.items.some(item => item.id === id && !item.read)) return;
     const controller = new AbortController();
@@ -60,7 +60,7 @@ export function useInbox(enabled: boolean, open: boolean) {
       setState(current => current.kind === 'ready' ? { ...current, items: current.items.map(item => item.id === id ? { ...item, read: true } : item) } : current);
     } catch (error) {
       if (!mounted.current || controller.signal.aborted) return;
-      if (error instanceof HttpError && error.status === 401) logout();
+      if (error instanceof HttpError && error.status === 401) expireSession();
       else setReadError(error instanceof Error ? error.message : 'Не удалось сохранить прочтение. Попробуйте ещё раз.');
     } finally {
       mutations.current.delete(id);
@@ -80,7 +80,7 @@ export function useInbox(enabled: boolean, open: boolean) {
       setDeleteMessage('Уведомление удалено.');
     } catch (error) {
       if (!mounted.current || controller.signal.aborted) return;
-      if (error instanceof HttpError && error.status === 401) logout();
+      if (error instanceof HttpError && error.status === 401) expireSession();
       else { setDeleteError(error instanceof Error ? error.message : 'Не удалось удалить уведомление.'); reload(); }
     } finally {
       mutations.current.delete(id);

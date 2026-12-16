@@ -10,9 +10,14 @@ import ru.ivt.subscriptiontracker.app.subscription.entity.SubscriptionEntity;
 @Mapper(componentModel = "spring")
 public interface SubscriptionMapper {
 
+    @Mapping(target = "templateId", source = "template.id")
+    @Mapping(target = "serviceDescription", source = "template.description")
+    @Mapping(target = "iconUrl", source = "template.iconUrl")
     @Mapping(target = "categoryId", source = "category.id")
     SubscriptionResponse toResponse(SubscriptionEntity subscriptionEntity);
 
+    @Mapping(target = "template", ignore = true)
+    @Mapping(target = "customName", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "user", ignore = true)
@@ -21,6 +26,8 @@ public interface SubscriptionMapper {
     @Mapping(target = "status", ignore = true)
     SubscriptionEntity toEntity(SubscriptionRequest subscriptionRequest);
 
+    @Mapping(target = "template", ignore = true)
+    @Mapping(target = "customName", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "user", ignore = true)

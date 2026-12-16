@@ -30,6 +30,7 @@ export function createAuthApi(base = '/api', request: typeof fetch = fetch) {
     try {
       if (controller.signal.aborted) throw new DOMException('Отменено', 'AbortError');
       const response = await request(`${base.replace(/\/$/, '')}${path}`, { ...options, signal: controller.signal });
+      if (response.status === 429) throw new ApiError('Слишком много попыток. Подождите немного', response.status);
       const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         const message = data && typeof data === 'object' && 'message' in data && typeof data.message === 'string' ? messages[data.message] : undefined;
@@ -62,7 +63,7 @@ export function createAuthApi(base = '/api', request: typeof fetch = fetch) {
         if (!data || typeof data !== 'object' || !('token' in data) || typeof data.token !== 'string' || !data.token.trim()) throw new Error('Сервер не вернул токен входа.');
         return data.token;
       } catch (error) {
-        if (error instanceof ApiError) {
+        if (error instanceof ApiError && error.status !== 429) {
           const message = error.status === 409 ? 'Этот email уже используется. Войдите с помощью email и пароля.'
             : error.status === 400 || error.status === 401 ? 'ВК не подтвердил вход. Начните вход заново.'
             : 'Вход через ВК временно недоступен. Попробуйте позже.';

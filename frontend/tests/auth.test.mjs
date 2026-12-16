@@ -59,6 +59,27 @@ test('known backend errors are translated without exposing server details', asyn
   await assert.rejects(server.me('test-token'), /Ошибка сервера/);
 });
 
+test('HTTP 429 takes precedence over the login error response body', async () => {
+  const responses = [
+    reply({ message: 'Too many requests' }, 429),
+    reply({ message: 'Invalid email or password' }, 429),
+    new Response(null, { status: 429 }),
+  ];
+  for (const response of responses) {
+    const api = createAuthApi('/api', async () => response);
+    await assert.rejects(api.login(profile.email, 'wrong-password'), {
+      name: 'Error', status: 429, message: 'Слишком много попыток. Подождите немного',
+    });
+  }
+});
+
+test('VK login preserves the HTTP 429 message', async () => {
+  const api = createAuthApi('/api', async () => reply({ message: 'Too many requests' }, 429));
+  await assert.rejects(api.loginWithVk({}), {
+    status: 429, message: 'Слишком много попыток. Подождите немного',
+  });
+});
+
 test('invalid success responses cannot authenticate a user', async () => {
   const api = createAuthApi('/api', async () => reply({}));
   await assert.rejects(api.login('test@example.com', 'test-password'), /токен/);

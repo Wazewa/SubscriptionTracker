@@ -51,15 +51,16 @@ test('breakdown keeps its heading but hides mock values and colored segments dur
   }
 });
 
-test('breakdown success renders five real monthly contributions without mock notice', () => {
+test('breakdown success renders six period groups without mock notice', () => {
   const subscriptions = parseSubscriptions([{ id: 1, name: 'Месячная', amount: 3280, currency: 'RUB', period: 'MONTHLY', periodDays: null, categoryId: 1, status: 'ACTIVE', nextPaymentDate: '2099-01-01' }]);
   const html = renderToStaticMarkup(createElement(DashboardAmountBreakdown, { state: { kind: 'ready', data: aggregateAmountBreakdown(subscriptions, 328000) }, onRetry() {} }));
   assert.doesNotMatch(html, /Временные данные|TODO/);
   assert.match(html, /3\s280\s₽/);
   assert.match(html, /100%/);
   assert.match(html, /1 подписка/);
+  assert.match(html, /Полугодовые/);
   assert.match(html, /Другие/);
-  assert.equal((html.match(/<h3/g) || []).length, 5);
+  assert.equal((html.match(/<h3/g) || []).length, 6);
   assert.doesNotMatch(html, /class="skeleton|role="alert"/);
 });
 

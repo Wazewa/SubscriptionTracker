@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialFormValues, validateSubscriptionForm, subscriptionPayload } from '../src/subscriptions/formModel.ts';
+import { filterSubscriptions, parseSubscriptions, periodLabels } from '../src/subscriptions/model.ts';
 const categories = [{ id: '1', name: 'Кино', description: '' }];
 const values = { name: 'Кино', price: '299,99', period: 'monthly', periodDays: '', nextPaymentDate: '2099-10-20', category: '1' };
 test('form accepts decimal prices with comma or dot', () => {
@@ -47,3 +48,24 @@ test('currency is absent from form state and fixed to RUB in the compatibility p
   assert.equal(subscriptionPayload(values, categories).currency, 'RUB');
   assert.equal(subscriptionPayload({ ...values, currency: 'USD' }, categories).currency, 'RUB');
 });
+
+test('calendar periods follow monthly and precede yearly in period selectors', () => {
+  const periods = Object.keys(periodLabels);
+  assert.deepEqual(periods.slice(periods.indexOf('monthly'), periods.indexOf('yearly') + 1),
+    ['monthly', 'quarterly', 'semi_annually', 'yearly']);
+});
+
+for (const [period, apiPeriod] of [['quarterly', 'QUARTERLY'], ['semi_annually', 'SEMI_ANNUALLY']]) {
+  test(`${apiPeriod} survives form save, API parsing, filtering and edit initialization`, () => {
+    const form = { ...values, period, periodDays: '31', nextPaymentDate: '2099-01-31' };
+    const payload = subscriptionPayload(form, categories);
+    assert.equal(payload.period, apiPeriod);
+    assert.equal(payload.periodDays, null);
+    const apiRow = { ...payload, id: 1, status: 'ACTIVE' };
+    const subscriptions = parseSubscriptions([apiRow], categories);
+    assert.deepEqual(filterSubscriptions(subscriptions, { search: '', category: '', period }), subscriptions);
+    assert.deepEqual(filterSubscriptions(subscriptions, { search: '', category: '', period: 'monthly' }), []);
+    assert.deepEqual(initialFormValues(subscriptions[0]), { ...form, price: '299.99', periodDays: '' });
+    assert.throws(() => parseSubscriptions([{ ...apiRow, periodDays: 31 }], categories));
+  });
+}

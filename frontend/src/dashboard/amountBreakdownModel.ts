@@ -4,6 +4,7 @@ export const breakdownGroups = [
   { id: 'monthly', title: 'Ежемесячные', color: '#195637' },
   { id: 'weekly', title: 'Еженедельные', color: '#176b39' },
   { id: 'quarterly', title: 'Ежеквартальные', color: '#2e9b62' },
+  { id: 'semi_annually', title: 'Полугодовые', color: '#327d84' },
   { id: 'yearly', title: 'Ежегодные', color: '#f445db' },
   { id: 'other', title: 'Другие', color: '#747c79' },
 ] as const;
@@ -19,6 +20,8 @@ export function monthlyEquivalentMinor(subscription: Pick<Subscription, 'amountM
   switch (subscription.period) {
     case 'monthly': return amount;
     case 'weekly': return halfUp(amount * 52n, 12n);
+    case 'quarterly': return halfUp(amount, 3n);
+    case 'semi_annually': return halfUp(amount, 6n);
     case 'yearly': return halfUp(amount, 12n);
     case 'custom': return subscription.periodDays && subscription.periodDays > 0
       ? halfUp(amount * 30n, BigInt(subscription.periodDays)) : 0n;

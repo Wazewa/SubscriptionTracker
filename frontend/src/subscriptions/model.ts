@@ -1,6 +1,16 @@
-export const periodLabels = { weekly: 'Еженедельно', monthly: 'Ежемесячно', yearly: 'Ежегодно', custom: 'Свой период' };
+export const periodLabels = {
+  weekly: 'Еженедельно',
+  monthly: 'Ежемесячно',
+  quarterly: 'Каждые 3 месяца',
+  semi_annually: 'Каждые 6 месяцев',
+  yearly: 'Ежегодно',
+  custom: 'Свой период',
+};
 export const MAX_PERIOD_DAYS = 3650;
 export type Period = keyof typeof periodLabels;
+export type ApiPeriod = Uppercase<Period>;
+export const isPeriod = (value: string): value is Period => Object.hasOwn(periodLabels, value);
+export const toApiPeriod = (period: Period): ApiPeriod => period.toUpperCase() as ApiPeriod;
 export type Currency = 'RUB';
 export type Category = { id: string; name: string; description: string };
 export type Subscription = {
@@ -36,20 +46,21 @@ export function parseSubscriptions(value: unknown, categories: Category[] = []):
   const ids = new Set<string>();
   return value.map((item: unknown) => {
     const row = item as Record<string, unknown> | null;
+    const period = typeof row?.period === 'string' ? row.period.toLowerCase() : '';
     if (!row || !validId(row.id) || ids.has(String(row.id)) || typeof row.name !== 'string' || !row.name.trim()
       || typeof row.amount !== 'number' || !Number.isFinite(row.amount) || row.amount <= 0
       || !Number.isSafeInteger(Math.round(row.amount * 100)) || Math.round(row.amount * 100) <= 0 || Math.abs(row.amount * 100 - Math.round(row.amount * 100)) > 0.00001
       || row.currency !== 'RUB' || !validId(row.categoryId)
-      || typeof row.period !== 'string' || !['WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM'].includes(row.period)
-      || (row.period === 'CUSTOM' ? !validId(row.periodDays) || row.periodDays > MAX_PERIOD_DAYS : row.periodDays != null)
+      || !isPeriod(period) || row.period !== toApiPeriod(period)
+      || (period === 'custom' ? !validId(row.periodDays) || row.periodDays > MAX_PERIOD_DAYS : row.periodDays != null)
       || !validDate(row.nextPaymentDate) || typeof row.status !== 'string' || !['ACTIVE', 'PAUSED', 'CANCELLED', 'UNPAID'].includes(row.status)) throw new Error('Некорректные данные подписки.');
     ids.add(String(row.id));
     const amountMinor = Math.round(row.amount * 100);
     return { id: String(row.id), name: row.name, amountMinor,
-      monthlyPriceMinor: row.period === 'MONTHLY' ? amountMinor : null,
+      monthlyPriceMinor: period === 'monthly' ? amountMinor : null,
       currency: row.currency as Currency, categoryId: String(row.categoryId),
       category: categories.find((category) => category.id === String(row.categoryId))?.name || `Категория №${row.categoryId}`,
-      period: String(row.period).toLowerCase() as Period, periodDays: (row.periodDays as number | null) ?? null,
+      period, periodDays: (row.periodDays as number | null) ?? null,
       nextPaymentDate: row.nextPaymentDate, active: row.status === 'ACTIVE', status: row.status as Subscription['status'] };
   });
 }

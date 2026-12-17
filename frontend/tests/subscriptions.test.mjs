@@ -18,6 +18,13 @@ test('backend DTO maps IDs, category IDs, decimal amount, currency and status', 
   assert.equal(dtos[0].amount, 299.99);
   assert.equal(parseSubscriptions([dto])[0].category, 'Категория №1');
 });
+test('template icons are retained only for the matching template endpoint', () => {
+  const withIcon = { ...dto, templateId: 7, iconUrl: '/api/templates/7/icon' };
+  assert.equal(parseSubscriptions([withIcon])[0].iconUrl, '/api/templates/7/icon');
+  assert.equal(parseSubscriptions([{ ...withIcon, iconUrl: '/api/templates/8/icon' }])[0].iconUrl, undefined);
+  assert.equal(parseSubscriptions([{ ...withIcon, iconUrl: 'https://other.example/icon' }])[0].iconUrl, undefined);
+  assert.equal(parseSubscriptions([{ ...withIcon, iconUrl: null }])[0].iconUrl, undefined);
+});
 test('all supported periods and statuses are retained in rubles', () => {
   for (const period of ['WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM']) {
     const [row] = parseSubscriptions([{ ...dto, period, periodDays: period === 'CUSTOM' ? 17 : null, status: 'CANCELLED' }]);

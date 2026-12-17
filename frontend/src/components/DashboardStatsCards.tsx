@@ -39,11 +39,6 @@ export default function DashboardStatsCards({ state, onRetry }: {
                 {card.amount === undefined ? <><span aria-hidden="true">—</span><span className="sr-only">Данные недоступны</span></> : formatStatsMoney(card.amount)}
               </p>}
             <p id={`${card.id}-description`} className="sr-only">{card.description}</p>
-            <p className={`text-[11px] leading-snug ${card.primary ? 'text-[#d5eadc]' : 'text-[#45643b]'}`}>в сравнении с прошлым месяцем</p>
-            <span title="Нет данных для сравнения с прошлым месяцем" className={`mt-2 inline-flex min-h-6 w-fit items-center rounded-full px-3 py-1 text-[11px] leading-none ${card.primary
-              ? 'bg-white/15 text-white' : 'bg-[#f445db] text-white'}`}>
-              <span aria-hidden="true">—</span><span className="ml-1.5">нет данных</span>
-            </span>
           </article>
         ))}
       </div>

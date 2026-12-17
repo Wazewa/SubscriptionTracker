@@ -97,13 +97,12 @@ test('genuine zeros render as two monetary values, not unknown placeholders', ()
   assert.doesNotMatch(html, /Данные недоступны/);
 });
 
-test('prototype layout keeps calculation explanations accessible but not in the visual card body', () => {
+test('cards keep calculation explanations accessible without empty comparison badges', () => {
   const html = render(ready());
   assert.match(html, /aria-describedby="monthly-equivalent-description"/);
   assert.match(html, /id="monthly-equivalent-description" class="sr-only"/);
   assert.match(html, /id="scheduled-charges-description" class="sr-only"/);
-  assert.equal((html.match(/в сравнении с прошлым месяцем/g) || []).length, 2);
-  assert.equal((html.match(/нет данных<\/span>/g) || []).length, 2);
+  assert.doesNotMatch(html, /в сравнении с прошлым месяцем|нет данных<\/span>/);
 });
 
 test('loading renders exactly two amount skeletons and an accessible status without stale money', () => {

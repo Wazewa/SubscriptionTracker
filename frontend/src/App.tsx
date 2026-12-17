@@ -12,6 +12,7 @@ import SubscriptionsPage from './pages/SubscriptionsPage';
 import Dashboard from './pages/Dashboard';
 import NewSubscription from './pages/NewSubscription';
 import EditSubscription from './pages/EditSubscription';
+import AdminTemplates from './pages/AdminTemplates';
 import { ToastProvider } from './notifications/ToastProvider';
 
 const PasswordRecoveryPreview = import.meta.env.DEV ? lazy(() => import('./pages/PasswordRecoveryPreview')) : null;
@@ -51,6 +52,7 @@ const router = createBrowserRouter(createRoutesFromElements(
         <Route path="/subscriptions" element={<SubscriptionsPage />} />
         <Route path="/subscriptions/new" element={<NewSubscription />} />
         <Route path="/subscriptions/:id/edit" element={<EditSubscription />} />
+        <Route path="/admin/templates" element={<AdminTemplates />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
     </Route>

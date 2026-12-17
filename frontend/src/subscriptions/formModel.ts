@@ -2,7 +2,7 @@ import { MAX_PERIOD_DAYS, isPeriod, localDateKey, toApiPeriod, validDate, validI
 import type { ApiPeriod, Category, Currency, Period, Subscription } from './model.ts';
 export type FormValues = { name: string; price: string; period: Period; periodDays: string; nextPaymentDate: string; category: string };
 export type FormErrors = Partial<Record<keyof FormValues, string>>;
-export type SubscriptionPayload = { name: string; amount: number; currency: Currency; period: ApiPeriod; periodDays: number | null; nextPaymentDate: string; categoryId: number };
+export type SubscriptionPayload = { name: string; amount: number; currency: Currency; period: ApiPeriod; periodDays: number | null; nextPaymentDate: string; categoryId: number; templateId?: number };
 export function initialFormValues(subscription?: Subscription): FormValues {
   return { name: subscription?.name ?? '', price: subscription ? (subscription.amountMinor / 100).toFixed(2) : '',
     period: subscription?.period ?? 'monthly', periodDays: subscription?.periodDays?.toString() ?? '',

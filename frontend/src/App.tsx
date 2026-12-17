@@ -32,7 +32,7 @@ function PublicRoute() {
     document.title = `${location.pathname === '/register' ? 'Регистрация' : 'Вход'} — Трекер подписок`;
   }, [location.pathname]);
   if (loading) return <p role="status" className="p-8">Проверяем сессию…</p>;
-  return user ? <Navigate to="/dashboard" replace /> : <Outlet />;
+  return user ? <Navigate to={user.isAdmin ? '/admin/templates' : '/dashboard'} replace /> : <Outlet />;
 }
 
 const router = createBrowserRouter(createRoutesFromElements(

@@ -65,6 +65,7 @@ export default function Login() {
         <h2 className="mb-0 text-center text-[21px] font-bold text-[#171717]">
           Вход в систему
         </h2>
+        <p className="my-3 rounded-xl bg-[#eef4e9] px-3 py-2 text-center text-sm text-[#285d25]">Войдите по email и паролю приложения или через ВК — в зависимости от способа регистрации.</p>
 
         <form
           className="space-y-[18px]"

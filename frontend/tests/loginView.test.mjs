@@ -21,6 +21,7 @@ test('login renders one password input and a separate accessible visibility butt
   const html = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/login'] },
     createElement(AuthProvider, null, createElement(Login))));
   assert.equal((html.match(/<input\b/g) || []).length, 2);
+  assert.match(html, /Войдите по email и паролю приложения или через ВК — в зависимости от способа регистрации/);
   assert.equal((html.match(/name="password"/g) || []).length, 1);
   assert.match(html, /<input[^>]*id="password"[^>]*autoComplete="current-password"[^>]*type="password"/);
   assert.match(html, /<button type="button" aria-label="Показать пароль" aria-controls="password" aria-pressed="false"[^>]*>\s*<svg/);

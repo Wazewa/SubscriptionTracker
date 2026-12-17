@@ -33,6 +33,7 @@ async function mount(t, path, save = () => Response.json(dto), list = () => Resp
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (options?.method === 'PUT') return save();
     if (url.endsWith('/auth/me')) return Response.json({ email: 'test@example.com' });
+    if (url.includes('/admin/templates?')) return new Response(null, { status: 403 });
     if (url.endsWith('/categories')) return Response.json([{ categoryId: 1, name: 'Кино' }]);
     if (url.endsWith('/subscriptions/me')) return list();
     throw new Error('Unexpected request: ' + url);

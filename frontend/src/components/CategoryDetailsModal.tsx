@@ -68,7 +68,7 @@ export default function CategoryDetailsModal({
   const current = selectedMonth === month ? { kind: 'ready', rows: categories }
     : result.month === selectedMonth ? result : { kind: 'loading', rows: [] };
   const hasDataForSelectedMonth = selectedMonth === month || (!!loadCategories && current.kind === 'ready');
-  const segments = hasDataForSelectedMonth ? categorySegments(current.rows) : [];
+  const segments = hasDataForSelectedMonth ? categorySegments(current.rows, false) : [];
   const percentages = categoryPercentages(segments.map(segment => segment.category));
   const totalMinor = hasDataForSelectedMonth ? current.rows.reduce((sum, c) => sum + c.amountMinor, 0) : 0;
 

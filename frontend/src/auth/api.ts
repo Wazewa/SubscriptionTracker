@@ -1,5 +1,6 @@
 import type { PasswordValues } from './password.ts';
 import type { VkPayload } from './vk.ts';
+import { createRequestScope } from '../api/requestScope.ts';
 export type ApiUser = { userId: number; email: string; baseCurrency: string; status: string };
 export type RegisterPayload = { email: string; password: string; confirmPassword: string; personalDataConsent: boolean };
 export class ApiError extends Error {
@@ -23,11 +24,7 @@ const messages: Record<string, string> = {
 };
 export function createAuthApi(base = '/api', request: typeof fetch = fetch) {
   async function send(path: string, options: RequestInit = {}, signal?: AbortSignal): Promise<unknown> {
-    const controller = new AbortController();
-    const cancel = () => controller.abort();
-    if (signal?.aborted) cancel();
-    signal?.addEventListener('abort', cancel, { once: true });
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const { controller, dispose } = createRequestScope(signal);
     try {
       if (controller.signal.aborted) throw new DOMException('Отменено', 'AbortError');
       const response = await request(`${base.replace(/\/$/, '')}${path}`, { ...options, signal: controller.signal });
@@ -48,7 +45,7 @@ export function createAuthApi(base = '/api', request: typeof fetch = fetch) {
       if (error instanceof ApiError) throw error;
       if (path === '/auth/change-password') throw new Error('Не удалось подтвердить смену пароля. Попробуйте войти заново, прежде чем повторять действие.');
       throw new Error(controller.signal.aborted ? 'Сервер не ответил вовремя. Попробуйте ещё раз.' : 'Не удалось связаться с сервером. Проверьте подключение и повторите попытку.');
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
+    } finally { dispose(); }
   }
   function user(data: unknown): ApiUser {
     if (!data || typeof data !== 'object' || !('email' in data) || typeof data.email !== 'string'

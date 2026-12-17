@@ -66,8 +66,6 @@ export default function Register() {
     finally { inFlight.current = false; setPending(false); }
   }
 
-  if (registered) return <main className="flex min-h-screen flex-col items-center bg-[#f7f8f4] px-4 py-6"><Logo /><section role="status" className="mt-4 max-w-[504px] rounded-3xl bg-white p-7 text-center"><h2 className="text-xl">Аккаунт создан</h2><p className="mt-3 text-sm">Подтверждение почты пока не подключено: письмо не отправлялось.</p><Link to="/login" className="mt-5 inline-block text-green-800 underline">Перейти ко входу</Link></section></main>;
-
   if (previewEmail && import.meta.env.DEV) return (
     <main className="flex min-h-screen flex-col items-center bg-[#f7f8f4] px-4 py-6">
       <Logo />

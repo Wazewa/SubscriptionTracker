@@ -9,6 +9,12 @@ test('empty and zero categories produce no ring or invalid coordinates', () => {
   assert.deepEqual(categorySegments([item('zero', 0)]), []);
 });
 
+test('the detailed category list preserves small categories and original IDs', () => {
+  const categories = [item('main', 9900), item('small', 50), { ...item('other', 50), other: true }];
+  assert.equal(categorySegments(categories).length, 2);
+  assert.deepEqual(categorySegments(categories, false).map(segment => segment.category), categories);
+});
+
 test('shares below 1% merge into one grey Other sector while detailed input remains unchanged', () => {
   const input = [item('main', 9900), item('small', 50), item('tiny', 1), { ...item('other', 49), other: true }];
   const before = structuredClone(input);

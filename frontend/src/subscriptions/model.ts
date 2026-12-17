@@ -75,7 +75,7 @@ export function parseSubscriptions(value: unknown, categories: Category[] = []):
 export function filterSubscriptions(rows: Subscription[], filters: SubscriptionFilters): Subscription[] {
   const query = filters.search.trim().toLocaleLowerCase('ru-RU');
   return rows.filter((row) => row.name.toLocaleLowerCase('ru-RU').includes(query)
-    && (!filters.category || row.categoryId === filters.category) && (!filters.period || row.period === filters.period));
+    && (!filters.category || row.categoryId === filters.category) && (!filters.period || (filters.period === 'daily' ? row.period === 'custom' && row.periodDays === 1 : row.period === filters.period)));
 }
 export function formatSubscriptionMoney(minor: number) {
   return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(minor / 100);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import DashboardModal from './DashboardModal';
-import subscriptionIcon from '../assets/icons/subscriptions.svg';
+import SubscriptionIcon from './SubscriptionIcon';
 import { useApiAction } from '../api/useApiAction';
 import { useToast } from '../notifications/ToastProvider';
 import { createSubscriptionsApi } from '../subscriptions/api';
@@ -29,7 +29,7 @@ export default function SubscriptionStatusDialog({ subscription, onClose, onSave
     <div className="inbox-detail subscription-status-content" aria-busy={pending}>
       <div className="rounded-2xl border border-[#e3e7df] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="subscription-status-icon"><img src={subscriptionIcon} alt="" /></span><strong className="break-words">{subscription.name}</strong></div>
+          <div className="flex min-w-0 items-center gap-3"><SubscriptionIcon name={subscription.name} iconUrl={subscription.iconUrl} /><strong className="break-words">{subscription.name}</strong></div>
           <span>{formatSubscriptionMoney(subscription.amountMinor)} · {periodLabels[subscription.period]}{subscription.period === 'custom' ? ` (${subscription.periodDays} дн.)` : ''}</span>
         </div>
         <p className="mt-3 flex flex-wrap justify-between gap-2">Текущий статус <strong className={`subscription-current-status subscription-current-status--${subscription.status.toLowerCase()}`}><span aria-hidden="true" />{subscriptionStatusLabels[subscription.status]}</strong></p>

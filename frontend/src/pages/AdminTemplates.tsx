@@ -27,6 +27,7 @@ export default function AdminTemplates() {
   const [file, setFile] = useState<File | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading');
   const token = readSession(TOKEN_KEY);
   const [localIcon, setLocalIcon] = useState('');
@@ -45,11 +46,13 @@ export default function AdminTemplates() {
   }, [params, token]);
   const reload = useCallback(async () => {
     if (!token) return;
+    setListLoading(true);
     const params = new URLSearchParams({ page: String(number), size: '10', sort, name });
     if (category) params.set('categoryId', category);
     if (status) params.set('status', status);
     try { setPage(await api.list(token, params)); setAccess('allowed'); }
     catch (error) { if (error && typeof error === 'object' && 'status' in error && error.status === 403) setAccess('denied'); setMessage(error instanceof Error ? error.message : 'Не удалось загрузить шаблоны.'); }
+    finally { setListLoading(false); }
   }, [token, number, sort, name, category, status]);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { if (token) createSubscriptionsApi(import.meta.env.VITE_API_BASE_URL || '/api').categories(token).then(setCategories).catch(() => setMessage('Не удалось загрузить категории.')); }, [token]);
@@ -71,7 +74,8 @@ export default function AdminTemplates() {
     event?.preventDefault();
     if (!token || !editing || busy) return;
     if (!input.name.trim()) { setMessage('Укажите название шаблона.'); return; }
-    if (publish && (!input.categoryId || !input.period)) { setMessage('Для публикации выберите категорию и период оплаты.'); return; }
+    if ((publish || (editing !== 'new' && editing.status === 'PUBLISHED')) && (!input.categoryId || !input.period)) { setMessage('Для публикации выберите категорию и период оплаты.'); return; }
+    if (input.amount != null && (!Number.isFinite(input.amount) || input.amount < 0)) { setMessage('Стоимость не может быть отрицательной.'); return; }
     await act(async () => {
       const saved = editing === 'new' ? await api.create(token, input) : await api.update(token, editing.id, input);
       setEditing(saved);
@@ -90,7 +94,9 @@ export default function AdminTemplates() {
       <select aria-label="Статус" className={field} style={{ maxWidth: 180 }} value={status} onChange={event => { setNumber(0); setStatus(event.target.value); }}><option value="">Все статусы</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
       <select aria-label="Сортировка" className={field} style={{ maxWidth: 190 }} value={sort} onChange={event => setSort(event.target.value)}><option value="id,desc">Новые сначала</option><option value="name,asc">По названию</option><option value="updatedAt,desc">Недавно обновлены</option></select>
       <button className="rounded-xl bg-green-700 px-4 py-2 text-white" onClick={() => open('new')}>Создать шаблон</button></div>
-    <div className="overflow-x-auto rounded-2xl bg-white"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-[#eef4e9]"><tr>{['Название', 'Категория', 'Стоимость', 'Период', 'Дата изменения', 'Статус', 'Действия'].map(label => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{page?.content.map(item => <tr key={item.id}>
+    {listLoading && <p role="status">Загружаем шаблоны…</p>}
+    {!listLoading && page?.content.length === 0 && <p role="status">Ничего не найдено</p>}
+    <div aria-busy={listLoading} className="overflow-x-auto rounded-2xl bg-white"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-[#eef4e9]"><tr>{['Название', 'Категория', 'Стоимость', 'Период', 'Дата изменения', 'Статус', 'Действия'].map(label => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{!listLoading && page?.content.map(item => <tr key={item.id}>
       <th scope="row" className="px-4 py-3"><span className="flex items-center gap-2"><SubscriptionIcon name={item.name} iconUrl={item.iconUrl || undefined} />{item.name}</span></th>
       <td className="px-4 py-3">{categories.find(c => c.id === String(item.categoryId))?.name || '—'}</td>
       <td className="px-4 py-3">{item.amount == null ? '—' : `${item.amount.toLocaleString('ru-RU')} ₽`}</td>

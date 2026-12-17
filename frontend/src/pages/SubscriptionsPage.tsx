@@ -21,7 +21,7 @@ const emptyFilters: SubscriptionFilters = {
 };
 
 const actionClass =
-  'inline-flex items-center justify-center gap-2 rounded-full bg-[#2e9b62] px-5 py-3 text-sm text-white hover:bg-[#257c4e] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-700';
+  'inline-flex items-center justify-center gap-2 rounded-full bg-[#ff4fe2] px-5 py-3 text-sm text-white hover:bg-[#dc34c4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a91e9e]';
 
 const scenarios: { value: DemoScenario; label: string }[] = [
   { value: 'data', label: 'Есть данные' },
@@ -168,7 +168,7 @@ export default function SubscriptionsPage() {
       )}
 
       <p className="mt-4 text-xs text-[#687468]">
-        Стоимость указывается в рублях (₽). Цена/мес заполнена только для ежемесячных подписок. Для остальных периодов показана стоимость полного периода: сервер пока не возвращает месячный эквивалент.
+        Стоимость указывается в рублях (₽). Для ежемесячных подписок показана цена за месяц, для остальных — стоимость за выбранный период.
       </p>
     </div>
   );

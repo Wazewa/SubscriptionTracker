@@ -14,8 +14,13 @@ export function donutPath(start: number, end: number): string {
 }
 
 export function categorySegments(categories: CategoryTotal[]) {
-  const visible = categories.filter((category) => category.amountMinor > 0);
-  const total = visible.reduce((sum, category) => sum + category.amountMinor, 0);
+  const positive = categories.filter((category) => category.amountMinor > 0);
+  const total = positive.reduce((sum, category) => sum + category.amountMinor, 0);
+  // The detailed modal retains every category. Only the chart groups shares below 1%.
+  const grouped = positive.filter(category => category.other || category.amountMinor / total < 0.01);
+  const visible = positive.filter(category => !grouped.includes(category));
+  if (grouped.length) visible.push({ id: '__chart_other__', name: 'Другое', other: true,
+    amountMinor: grouped.reduce((sum, category) => sum + category.amountMinor, 0) });
   let cumulative = 0;
   return visible.map((category, index) => {
     const start = cumulative;

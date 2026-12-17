@@ -1,7 +1,7 @@
 import Logo from "../components/Logo";
 import { useRef, useState, type FormEvent } from 'react';
 import { createAuthApi } from '../auth/api';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useLeaveGuard, useUnsavedChanges } from '../components/UnsavedChanges';
 import ConsentDialog from '../components/ConsentDialog';
 import EmailConfirmationMessage from '../components/EmailConfirmationMessage';
@@ -13,6 +13,7 @@ import lock1Icon from "../assets/icons/lock1.svg";
 import lock2Icon from "../assets/icons/lock2.svg";
 
 export default function Register() {
+  const navigate = useNavigate();
   const [consent, setConsent] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
   const [consentError, setConsentError] = useState('');
@@ -21,7 +22,7 @@ export default function Register() {
   const [pending, setPending] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [hasInput, setHasInput] = useState(false);
-  const { confirmLeave } = useLeaveGuard();
+  const { confirmLeave, setDirty } = useLeaveGuard();
   useUnsavedChanges(!registered && !previewEmail && hasInput);
   const inFlight = useRef(false);
   const canAgree = Boolean(consentDocument.approved && consentDocument.text && consentDocument.version) || import.meta.env.DEV;
@@ -59,6 +60,8 @@ export default function Register() {
         confirmPassword: String(values.get('repeatPassword')), personalDataConsent: consent,
       });
       form.reset(); setConsent(false); setRegistered(true);
+      setDirty(false);
+      navigate('/login', { replace: true, state: { notice: 'Аккаунт создан. Войдите с email и паролем.' } });
     } catch (error) { setFormMessage(error instanceof Error ? error.message : 'Не удалось зарегистрироваться.'); }
     finally { inFlight.current = false; setPending(false); }
   }
@@ -76,7 +79,7 @@ export default function Register() {
       <section aria-label="Регистрация" className="w-full max-w-[438px] rounded-[24px] border border-[#eeeeea] bg-white px-5 pb-4 pt-[14px] shadow-[0_1px_3px_rgba(0,0,0,0.16)] sm:px-[46px]">
         <div className="-mx-3 sm:-mx-7"><Logo compact /></div>
         <h2 className="mb-3 mt-1 break-words text-center text-[21px] font-bold text-[#171717]">
-          Зарегистрироваться
+          Регистрация
         </h2>
 
         <form
@@ -174,7 +177,7 @@ export default function Register() {
           <button
             type="submit"
             disabled={!canAgree || pending}
-            aria-describedby="registration-unavailable consent-note"
+            aria-describedby={consentDocument.approved ? 'consent-note' : 'registration-unavailable consent-note'}
             className="auth-action-feedback font-unbounded mt-1 min-h-11 w-full break-words rounded-full bg-[#3ba273] px-2 py-[9px] text-sm font-bold text-white enabled:hover:bg-[#318b62] enabled:active:bg-[#287650] disabled:opacity-50 disabled:cursor-not-allowed sm:text-[17px]"
           >
             {pending ? 'Создаём аккаунт…' : 'Зарегистрироваться'}
@@ -189,7 +192,7 @@ export default function Register() {
           Войти
         </Link>
       </p>
-      <p id="registration-unavailable" className="mt-4 text-center text-sm text-[#687468]">{consentDocument.approved ? 'Отправка письма подтверждения пока не подключена.' : 'API подключён. Создание аккаунта недоступно до утверждения текста согласия.'}</p>
+      {!consentDocument.approved && <p id="registration-unavailable" className="mt-4 text-center text-sm text-[#687468]">Регистрация станет доступна после утверждения текста согласия.</p>}
       </section>
       {import.meta.env.DEV && <button type="button" onClick={() => confirmLeave(() => { setHasInput(false); setPreviewEmail(true); })} className="auth-action-feedback mt-3 rounded-lg border border-[#cbdcc7] px-4 py-2 text-xs text-[#45643b] hover:bg-white">Предпросмотр сообщения о почте (без отправки)</button>}
       <ConsentDialog open={consentOpen} onClose={() => setConsentOpen(false)} />

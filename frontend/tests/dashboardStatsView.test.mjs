@@ -176,7 +176,7 @@ test('both block headers and action styles remain identical across loading, erro
       const button = html.match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*>${action}</button>`));
       assert.ok(button);
       headers[name].push(button[1]);
-      assert.match(html, /grid-cols-\[minmax\(0,1fr\)_auto\]/);
+      assert.match(html, /flex flex-wrap items-center justify-between/);
       if (kind !== 'ready') assert.doesNotMatch(html, /₽|<table|<svg/);
       if (kind === 'error') assert.match(html, /role="alert"/);
     }

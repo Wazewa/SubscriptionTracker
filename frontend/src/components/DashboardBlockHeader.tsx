@@ -11,8 +11,8 @@ export default function DashboardBlockHeader({ titleId, title, action, actionLab
   disabled: boolean;
   actionTitle?: string;
 }) {
-  return <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-    <h2 id={titleId} className="font-unbounded min-w-0 break-words text-lg text-[#285d25]">{title}</h2>
+  return <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h2 id={titleId} className="font-unbounded min-w-0 flex-1 basis-52 break-words text-lg text-[#285d25]">{title}</h2>
     <button type="button" aria-label={actionLabel} aria-haspopup="dialog" disabled={disabled} title={actionTitle} onClick={onAction} className={actionClass}>{action}</button>
   </div>;
 }

@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createAuthApi } from './api';
 import { clearAuthSession, readSession, storeAuthSession, TOKEN_KEY, DEMO_KEY } from './session';
 import type { VkPayload } from './vk';
+import { resolveAdmin } from './role';
 
-type User = { email: string; isDemo?: boolean };
+type User = { email: string; isDemo?: boolean; isAdmin?: boolean };
 type AuthState = { user: User | null; loading: boolean; error: string; login: (email: string, password: string) => Promise<void>; loginWithVk: (payload: VkPayload) => Promise<void>; startDemo: () => void; logout: () => void };
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -28,7 +29,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!response.ok) throw new Error('Session validation failed');
         const data: unknown = await response.json();
         if (!data || typeof data !== 'object' || !('email' in data) || typeof data.email !== 'string') throw new Error('Invalid user response');
-        if (!cancelled && current === generation.current) setUser({ email: data.email });
+        const isAdmin = await resolveAdmin(token, apiBase, controller.signal);
+        if (!cancelled && current === generation.current) setUser({ email: data.email, isAdmin });
       })
       .catch(() => {
         if (cancelled || current !== generation.current) return;
@@ -45,10 +47,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError('');
     const token = await api.login(email, password);
     const profile = await api.me(token);
+    const isAdmin = await resolveAdmin(token, import.meta.env.VITE_API_BASE_URL || '/api');
     if (current !== generation.current) throw new Error('Вход отменён. Повторите попытку.');
     try { storeAuthSession(token); }
     catch { throw new Error('Разрешите хранение сессии в браузере, чтобы войти.'); }
-    setUser(profile); setLoading(false);
+    setUser({ ...profile, isAdmin }); setLoading(false);
   }
   const loginWithVk = useCallback(async (payload: VkPayload) => {
     const current = ++generation.current;
@@ -56,10 +59,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError('');
     const token = await api.loginWithVk(payload);
     const profile = await api.me(token);
+    const isAdmin = await resolveAdmin(token, import.meta.env.VITE_API_BASE_URL || '/api');
     if (current !== generation.current) throw new Error('Вход отменён. Повторите попытку.');
     try { storeAuthSession(token); }
     catch { throw new Error('Разрешите хранение сессии в браузере, чтобы войти.'); }
-    setUser(profile); setLoading(false);
+    setUser({ ...profile, isAdmin }); setLoading(false);
   }, []);
   const logout = useCallback(() => {
     generation.current += 1;

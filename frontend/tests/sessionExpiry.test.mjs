@@ -38,6 +38,7 @@ async function mount(t, path, requests = {}) {
   const logoutCount = () => removeItem.mock.calls.filter(call => call.arguments[0] === TOKEN_KEY).length;
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith('/auth/me')) return Response.json({ email: 'test@example.com' });
+    if (url.includes('/admin/templates?')) return new Response(null, { status: 403 });
     if (url.endsWith('/categories')) return Response.json([{ categoryId: 1, name: 'Кино' }, { categoryId: 2, name: 'Музыка' }]);
     if (['POST', 'PUT'].includes(options?.method)) return (requests.save ?? unauthorized)();
     if (url.endsWith('/subscriptions/me')) return requests.list?.() ?? Response.json([subscription]);

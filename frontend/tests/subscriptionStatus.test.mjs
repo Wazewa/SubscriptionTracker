@@ -62,6 +62,7 @@ async function mount(t, { edit = false, patch, demo = false } = {}) {
       return response;
     }
     if (url.endsWith('/auth/me')) return Response.json({ email: 'test@example.com' });
+    if (url.includes('/admin/templates?')) return new Response(null, { status: 403 });
     if (url.endsWith('/subscriptions/me')) return Response.json([stored]);
     if (url.endsWith('/categories')) return Response.json([{ categoryId: 1, name: 'Кино' }]);
     if (url.endsWith('/notifications')) return Response.json([]);

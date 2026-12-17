@@ -9,6 +9,18 @@ test('empty and zero categories produce no ring or invalid coordinates', () => {
   assert.deepEqual(categorySegments([item('zero', 0)]), []);
 });
 
+test('shares below 1% merge into one grey Other sector while detailed input remains unchanged', () => {
+  const input = [item('main', 9900), item('small', 50), item('tiny', 1), { ...item('other', 49), other: true }];
+  const before = structuredClone(input);
+  const segments = categorySegments(input);
+  assert.equal(segments.length, 2);
+  assert.equal(segments[1].category.name, 'Другое');
+  assert.equal(segments[1].category.amountMinor, 100);
+  assert.equal(segments[1].color, '#747c79');
+  assert.equal(segments.reduce((sum, segment) => sum + segment.category.amountMinor, 0), 10000);
+  assert.deepEqual(input, before);
+});
+
 test('category arcs cover the ring in money proportions without gaps', () => {
   const input = [item('cinema', 64000), item('music', 96000), item('study', 160000)];
   const before = structuredClone(input);

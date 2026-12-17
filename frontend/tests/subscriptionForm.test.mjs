@@ -4,6 +4,11 @@ import { initialFormValues, validateSubscriptionForm, subscriptionPayload } from
 import { filterSubscriptions, parseSubscriptions, periodLabels } from '../src/subscriptions/model.ts';
 const categories = [{ id: '1', name: 'Кино', description: '' }];
 const values = { name: 'Кино', price: '299,99', period: 'monthly', periodDays: '', nextPaymentDate: '2099-10-20', category: '1' };
+test('daily period filter selects only custom subscriptions with one day', () => {
+  const rows = [{ id: 'daily', name: 'Кино', categoryId: '1', period: 'custom', periodDays: 1 },
+    { id: 'custom', name: 'Музыка', categoryId: '1', period: 'custom', periodDays: 10 }];
+  assert.deepEqual(filterSubscriptions(rows, { search: '', category: '', period: 'daily' }), [rows[0]]);
+});
 test('form accepts decimal prices with comma or dot', () => {
   assert.deepEqual(validateSubscriptionForm(values, categories), {});
   assert.deepEqual(validateSubscriptionForm({ ...values, price: ' 299.99 ' }), {});

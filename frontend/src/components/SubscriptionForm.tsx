@@ -8,6 +8,8 @@ import { initialFormValues, validateSubscriptionForm, type FormValues, type Form
 import { createTemplatesApi, type Template } from '../templates/api';
 import { readSession, TOKEN_KEY } from '../auth/session';
 import SubscriptionIcon from './SubscriptionIcon';
+import { HttpError } from '../api/client';
+import { useSessionExpiry } from '../auth/useSessionExpiry';
 
 type Props = {
   initialSubscription?: Subscription;
@@ -53,15 +55,22 @@ export default function SubscriptionForm({
   const [templateQuery, setTemplateQuery] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const [catalogError, setCatalogError] = useState('');
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const expireSession = useSessionExpiry();
   useEffect(() => {
     if (mode !== 'create' || draftOnly || isDemo) return;
     const token = readSession(TOKEN_KEY);
     if (!token) return;
     const controller = new AbortController();
+    setCatalogLoading(true); setCatalogError('');
     createTemplatesApi(import.meta.env.VITE_API_BASE_URL || '/api').catalog(token, '', controller.signal)
-      .then(setTemplates).catch(() => { if (!controller.signal.aborted) setCatalogError('Не удалось загрузить шаблоны. Можно создать подписку вручную.'); });
+      .then(items => { if (!controller.signal.aborted) setTemplates(items); }).catch(error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof HttpError && error.status === 401) expireSession();
+        else setCatalogError('Не удалось загрузить шаблоны. Можно создать подписку вручную.');
+      }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
     return () => controller.abort();
-  }, [mode, draftOnly, isDemo]);
+  }, [mode, draftOnly, isDemo, expireSession]);
 
   function chooseTemplate(template: Template) {
     setSelectedTemplate(template);
@@ -107,6 +116,8 @@ export default function SubscriptionForm({
         {mode === 'create' && !draftOnly && !isDemo && <div className="mb-6 rounded-2xl bg-[#f3f8f2] p-4">
           <h2 className="font-semibold">Выберите шаблон или заполните форму вручную</h2>
           <input className={inputClass} aria-label="Поиск шаблона" placeholder="Поиск шаблона" value={templateQuery} onChange={event => setTemplateQuery(event.target.value)} />
+          {catalogLoading && <p role="status" className="mt-3 text-sm">Загружаем шаблоны…</p>}
+          {!catalogLoading && !catalogError && templates.length === 0 && <p role="status" className="mt-3 text-sm">Ничего не найдено</p>}
           {catalogError && <p role="status" className="mt-2 text-sm text-red-700">{catalogError}</p>}
           <div className="mt-3 grid max-h-56 gap-2 overflow-auto sm:grid-cols-2">
             {templates.filter(item => item.name.toLocaleLowerCase('ru-RU').includes(templateQuery.toLocaleLowerCase('ru-RU'))).map(item =>
@@ -115,8 +126,10 @@ export default function SubscriptionForm({
               </button>)}
           </div>
           {templates.length > 0 && !templates.some(item => item.name.toLocaleLowerCase('ru-RU').includes(templateQuery.toLocaleLowerCase('ru-RU'))) && <p className="mt-3 text-sm">Ничего не найдено</p>}
-          {selectedTemplate && <div className="mt-3 text-sm"><p>{selectedTemplate.description}</p><p className="mt-2">Проверьте стоимость и дату следующего списания — они могут отличаться от условий вашего тарифа.</p><button type="button" className="mt-2 underline" onClick={() => setSelectedTemplate(null)}>Создать вручную без связи с шаблоном</button></div>}
+          {selectedTemplate && <div className="mt-3 text-sm"><p>{selectedTemplate.description}</p><p className="mt-2">Проверьте стоимость и дату следующего списания — они могут отличаться от условий вашего тарифа.</p></div>}
+          <button type="button" className="mt-3 text-sm underline" onClick={() => { setSelectedTemplate(null); document.getElementById('subscription-name')?.focus(); }}>{selectedTemplate ? 'Создать вручную без связи с шаблоном' : 'Создать вручную'}</button>
         </div>}
+        {mode === 'edit' && initialSubscription?.templateId && <div className="mb-5 flex items-center gap-3"><SubscriptionIcon name={initialSubscription.name} iconUrl={initialSubscription.iconUrl} /><p className="text-sm">{initialSubscription.serviceDescription}</p></div>}
         <form className="space-y-5" onSubmit={handleSubmit} noValidate aria-busy={pending}>
           <fieldset disabled={pending} className="min-w-0 space-y-5">
           <div>
@@ -189,7 +202,7 @@ export default function SubscriptionForm({
             <input
               id="subscription-date"
               type="date"
-              min={localDateKey()}
+              min={initialSubscription?.nextPaymentDate && initialSubscription.nextPaymentDate < localDateKey() ? initialSubscription.nextPaymentDate : localDateKey()}
               className={inputClass}
               value={values.nextPaymentDate}
               onChange={(event) => update('nextPaymentDate', event.target.value)}
@@ -250,6 +263,7 @@ export default function SubscriptionForm({
           </div>
           </fieldset>
         </form>
+        {mode === 'create' && !draftOnly && <button type="button" className="mt-5 text-sm text-[#285d25] underline" onClick={onCancel}>На предыдущую страницу</button>}
       </div>
     </section>
   );

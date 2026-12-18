@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import DashboardModal from './DashboardModal';
+import SubscriptionIcon from './SubscriptionIcon';
 import { Link } from 'react-router-dom';
 import {
   formatMoney,
@@ -105,12 +106,7 @@ export default function UpcomingPaymentsModal({
                         className="flex min-h-[62px] items-center justify-between gap-3 rounded-2xl border border-[#e8e9f1] bg-white px-3 py-2 shadow-[0_3px_10px_rgba(35,45,80,0.10)]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            aria-hidden="true"
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e7f3e9] text-sm font-bold text-[#287b4b]"
-                          >
-                            {payment.name.trim().charAt(0).toUpperCase()}
-                          </span>
+                          <SubscriptionIcon name={payment.name} iconUrl={payment.iconUrl} />
 
                           <div className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-[#252b27]">
                             <p>{payment.name}</p>

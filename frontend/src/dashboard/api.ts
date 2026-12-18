@@ -76,6 +76,11 @@ export function createDashboardApi(base = '/api', request: typeof fetch = fetch)
       ]);
       const result = parseDashboard(summary, categories, upcoming, month);
       const rows = parseSubscriptions(subscriptions);
+      const iconsById = new Map(rows.map(row => [row.id, row.iconUrl]));
+      result.data.upcoming = result.data.upcoming.map(payment => {
+        const iconUrl = iconsById.get(payment.id);
+        return iconUrl ? { ...payment, iconUrl } : payment;
+      });
       const breakdown = aggregateAmountBreakdown(rows, result.stats.monthlyEquivalentMinor);
       result.data.subscriptionCount = rows.filter(row => row.status === 'ACTIVE').length;
       return { ...result, breakdown };

@@ -1,7 +1,7 @@
 // Internal frontend model, not an agreed backend API contract.
 // All monetary values are integer minor units (kopecks for RUB).
 export type CategoryTotal = { id: string; name: string; amountMinor: number; other?: boolean };
-export type UpcomingPayment = { id: string; name: string; categoryName?: string; date: string; amountMinor: number };
+export type UpcomingPayment = { id: string; name: string; categoryName?: string; iconUrl?: string; date: string; amountMinor: number };
 export type DashboardData = {
   month: string;
   currency: 'RUB';

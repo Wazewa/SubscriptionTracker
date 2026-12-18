@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import SubscriptionIcon from './SubscriptionIcon';
 import DashboardBlockHeader, { dashboardRetryClass } from './DashboardBlockHeader';
 import { formatPaymentDate, nearestPayments, type UpcomingPayment } from '../dashboard/model';
 import { formatStatsMoney } from '../dashboard/statsModel';
@@ -17,9 +18,7 @@ export function PaymentRows({ payments }: { payments: UpcomingPayment[] }) {
       {payments.map((payment) => <tr key={payment.id}>
         <td className="w-[62%] py-3 pr-2 align-middle">
           <div className="flex min-w-0 items-center gap-3">
-            <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e2f2e6] text-xs font-bold text-[#195637]">
-              {Array.from(payment.name.trim()).slice(0, 2).join('').toLocaleUpperCase('ru-RU')}
-            </span>
+            <SubscriptionIcon name={payment.name} iconUrl={payment.iconUrl} />
             <div className="min-w-0">
               <p className="break-words font-semibold text-[#101b10] [overflow-wrap:anywhere]">{payment.name}</p>
               <p className="mt-0.5 break-words text-xs text-[#687468] [overflow-wrap:anywhere]">{payment.categoryName ?? 'Категория не указана'}</p>

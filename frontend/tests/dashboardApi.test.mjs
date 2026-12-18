@@ -92,3 +92,18 @@ test('empty subscription and Dashboard replies produce a genuine empty breakdown
   assert.equal(result.data.subscriptionCount, 0);
   assert.ok(result.breakdown.groups.every(group => group.amountMinor === 0 && group.count === 0 && group.percentage === 0));
 });
+
+
+test('upcoming icons come from the matching subscription ID, never from a matching name', async () => {
+  for (const subscriptionId of [1, 2]) {
+    const f = fixture();
+    const subscriptions = [{ id: subscriptionId, name: 'Ruble', amount: 120, currency: 'RUB', categoryId: 1,
+      period: 'MONTHLY', periodDays: null, status: 'ACTIVE', nextPaymentDate: '2026-11-20',
+      templateId: 7, iconUrl: '/api/templates/7/icon' }];
+    const request = async url => Response.json(url.includes('/subscriptions/me') ? subscriptions
+      : f[url.includes('/summary') ? 0 : url.includes('/categories') ? 1 : 2]);
+    const result = await createDashboardApi('/api', request).load('token', '2026-11');
+    assert.equal(result.data.upcoming[0].iconUrl, subscriptionId === 1 ? '/api/templates/7/icon' : undefined);
+    assert.equal(result.data.upcoming[0].amountMinor, 12000);
+  }
+});

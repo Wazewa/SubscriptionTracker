@@ -41,23 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; window.clearTimeout(timeout); controller.abort(); };
   }, []);
 
-  async function login(email: string, password: string) {
-    const current = ++generation.current;
+  const completeLogin = useCallback(async (token: string, current: number) => {
     const api = createAuthApi(import.meta.env.VITE_API_BASE_URL || '/api');
-    setError('');
-    const token = await api.login(email, password);
-    const profile = await api.me(token);
-    const isAdmin = await resolveAdmin(token, import.meta.env.VITE_API_BASE_URL || '/api');
-    if (current !== generation.current) throw new Error('Вход отменён. Повторите попытку.');
-    try { storeAuthSession(token); }
-    catch { throw new Error('Разрешите хранение сессии в браузере, чтобы войти.'); }
-    setUser({ ...profile, isAdmin }); setLoading(false);
-  }
-  const loginWithVk = useCallback(async (payload: VkPayload) => {
-    const current = ++generation.current;
-    const api = createAuthApi(import.meta.env.VITE_API_BASE_URL || '/api');
-    setError('');
-    const token = await api.loginWithVk(payload);
     const profile = await api.me(token);
     const isAdmin = await resolveAdmin(token, import.meta.env.VITE_API_BASE_URL || '/api');
     if (current !== generation.current) throw new Error('Вход отменён. Повторите попытку.');
@@ -65,6 +50,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     catch { throw new Error('Разрешите хранение сессии в браузере, чтобы войти.'); }
     setUser({ ...profile, isAdmin }); setLoading(false);
   }, []);
+  async function login(email: string, password: string) {
+    const current = ++generation.current;
+    setError('');
+    const api = createAuthApi(import.meta.env.VITE_API_BASE_URL || '/api');
+    await completeLogin(await api.login(email, password), current);
+  }
+  const loginWithVk = useCallback(async (payload: VkPayload) => {
+    const current = ++generation.current;
+    const api = createAuthApi(import.meta.env.VITE_API_BASE_URL || '/api');
+    setError('');
+    const token = await api.loginWithVk(payload);
+    await completeLogin(token, current);
+  }, [completeLogin]);
   const logout = useCallback(() => {
     generation.current += 1;
     clearAuthSession();

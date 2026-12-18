@@ -1,4 +1,5 @@
 import { RECOVERY_INVALID_MESSAGE, validateRecoveryEmail, validateNewPassword } from './recovery.ts';
+import { createRequestScope } from '../api/requestScope.ts';
 
 export class RecoveryApiError extends Error {
   readonly status: number;
@@ -8,11 +9,7 @@ export class RecoveryApiError extends Error {
 
 export function createRecoveryApi(base = '/api', request: typeof fetch = fetch) {
   async function post(path: string, payload: object, expected: number, signal?: AbortSignal): Promise<void> {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-    const timer = setTimeout(abort, 10000);
+    const { controller, dispose } = createRequestScope(signal);
     try {
       if (controller.signal.aborted) throw new DOMException('Отменено', 'AbortError');
       const response = await request(`${base.replace(/\/$/, '')}/auth/${path}`, {
@@ -36,7 +33,7 @@ export function createRecoveryApi(base = '/api', request: typeof fetch = fetch) 
       throw new Error(path === 'reset-password/validate' ? 'Не удалось проверить ссылку. Проверьте подключение и повторите попытку.' : path === 'reset-password'
         ? 'Не удалось подтвердить смену пароля. Попробуйте войти с новым паролем, прежде чем повторять действие.'
         : 'Не удалось подтвердить отправку запроса. Проверьте подключение и повторите попытку.');
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+    } finally { dispose(); }
   }
   return {
     async validateToken(token: string, signal?: AbortSignal) {

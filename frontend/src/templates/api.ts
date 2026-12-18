@@ -1,27 +1,21 @@
-import { createApiClient } from '../api/client.ts';
+import { createApiClient, HttpError } from '../api/client.ts';
 import { validId } from '../subscriptions/model.ts';
-
-export type Template = {
-  id: number; name: string; description: string; categoryId: number | null;
-  period: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'SEMI_ANNUALLY' | 'YEARLY' | null;
-  amount: number | null; currency: 'RUB' | null; status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
-  iconUrl: string | null; updatedAt: string; duplicateName: boolean;
-};
-export type TemplateInput = Pick<Template, 'name' | 'description' | 'categoryId' | 'period' | 'amount' | 'currency'>;
-export type TemplatePage = { content: Template[]; totalPages: number; totalElements: number; number: number };
-
-function parseTemplate(value: unknown): Template {
-  const row = value as Record<string, unknown> | null;
-  if (!row || !validId(row.id) || typeof row.name !== 'string' || !row.name.trim()
-    || !['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(String(row.status))) throw new Error('Сервер вернул некорректный шаблон.');
-  return row as Template;
-}
+import { parseTemplate, type Template, type TemplateInput, type TemplatePage } from './model.ts';
+export type { Template, TemplateInput, TemplatePage } from './model.ts';
 const idPath = (id: number) => {
   if (!validId(id)) throw new Error('Некорректный идентификатор шаблона.');
   return `/admin/templates/${id}`;
 };
 export function createTemplatesApi(base = '/api', request: typeof fetch = fetch) {
-  const send = createApiClient(base, request);
+  const client = createApiClient(base, request);
+  async function send(path: string, token: string, options: RequestInit = {}, signal?: AbortSignal) {
+    try { return await client(path, token, options, signal); }
+    catch (error) {
+      if (error instanceof HttpError && error.status === 400) throw new HttpError('Проверьте название, категорию, период и стоимость шаблона.', 400);
+      if (error instanceof HttpError && error.status === 404) throw new HttpError('Шаблон не найден. Обновите список.', 404);
+      throw error;
+    }
+  }
   return {
     async catalog(token: string, name = '', signal?: AbortSignal): Promise<Template[]> {
       const result = await send(`/templates?name=${encodeURIComponent(name)}`, token, {}, signal);
@@ -30,19 +24,17 @@ export function createTemplatesApi(base = '/api', request: typeof fetch = fetch)
     },
     async list(token: string, params: URLSearchParams, signal?: AbortSignal): Promise<TemplatePage> {
       const result = await send(`/admin/templates?${params}`, token, {}, signal) as TemplatePage;
-      if (!result || !Array.isArray(result.content) || !Number.isInteger(result.totalPages)) throw new Error('Сервер вернул некорректный список шаблонов.');
+      if (!result || !Array.isArray(result.content) || ![result.totalPages, result.totalElements, result.number].every(value => Number.isSafeInteger(value) && value >= 0)) throw new Error('Сервер вернул некорректный список шаблонов.');
       return { ...result, content: result.content.map(parseTemplate) };
     },
-    async preview(token: string, id: number) { return parseTemplate(await send(idPath(id), token)); },
-    async create(token: string, input: TemplateInput) { return parseTemplate(await send('/admin/templates', token, { method: 'POST', body: JSON.stringify(input) })); },
-    async update(token: string, id: number, input: TemplateInput) { return parseTemplate(await send(idPath(id), token, { method: 'PUT', body: JSON.stringify(input) })); },
-    async status(token: string, id: number, status: 'PUBLISHED' | 'ARCHIVED') { return parseTemplate(await send(`${idPath(id)}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) })); },
-    async remove(token: string, id: number) { await send(idPath(id), token, { method: 'DELETE' }); },
-    async uploadIcon(token: string, id: number, file: File) {
+    async preview(token: string, id: number, signal?: AbortSignal) { return parseTemplate(await send(idPath(id), token, {}, signal)); },
+    async create(token: string, input: TemplateInput, signal?: AbortSignal) { return parseTemplate(await send('/admin/templates', token, { method: 'POST', body: JSON.stringify(input) }, signal)); },
+    async update(token: string, id: number, input: TemplateInput, signal?: AbortSignal) { return parseTemplate(await send(idPath(id), token, { method: 'PUT', body: JSON.stringify(input) }, signal)); },
+    async status(token: string, id: number, status: 'PUBLISHED' | 'ARCHIVED', signal?: AbortSignal) { return parseTemplate(await send(`${idPath(id)}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) }, signal)); },
+    async remove(token: string, id: number, signal?: AbortSignal) { await send(idPath(id), token, { method: 'DELETE' }, signal); },
+    async uploadIcon(token: string, id: number, file: File, signal?: AbortSignal) {
       const data = new FormData(); data.append('file', file);
-      const response = await request(`${base.replace(/\/$/, '')}${idPath(id)}/icon`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: data });
-      if (!response.ok) throw new Error(response.status === 413 ? 'Иконка слишком большая.' : 'Не удалось загрузить иконку.');
-      return parseTemplate(await response.json());
+      return parseTemplate(await send(`${idPath(id)}/icon`, token, { method: 'PUT', body: data }, signal));
     },
   };
 }

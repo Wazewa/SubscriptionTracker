@@ -15,6 +15,38 @@ type Props = {
   paymentKind: 'loading' | 'ready' | 'error'; paymentCount: number;
   subscriptions: PaymentCandidate[]; subscriptionsReady: boolean; undo?: ReactNode; feedback?: ReactNode;
 };
+
+type NotificationMenuProps = {
+  title: string;
+  open: boolean;
+  disabled: boolean;
+  deleteLabel: string;
+  onToggle: () => void;
+  onClose: () => void;
+  onDelete: () => void;
+};
+
+function NotificationMenu({ title, open, disabled, deleteLabel, onToggle, onClose, onDelete }: NotificationMenuProps) {
+  return <div
+    className="inbox-menu"
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) onClose();
+    }}
+    onKeyDown={event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      event.currentTarget.querySelector('button')?.focus();
+    }}
+  >
+    <button type="button" className="inbox-menu-trigger" aria-label={`Управление уведомлением: ${title}`} aria-expanded={open} onClick={onToggle}>⋮</button>
+    {open && <div className="inbox-menu-actions" role="group" aria-label="Управление уведомлением">
+      <button type="button" disabled={disabled} onClick={() => { onDelete(); onClose(); }} className="text-red-700">{deleteLabel}</button>
+    </div>}
+  </div>;
+}
+
 export default function NotificationCenter({ state, read, onRead, onHide, onRetry, onClose, demo = false, storageWarning = false, demoControls, paymentSection, subscriptions, subscriptionsReady, undo, renderPaymentActions, pendingRead = new Set(), readError, paymentKind, paymentCount, feedback, pendingDelete = new Set(), deleteError, deleteMessage }: Props) {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<InboxFilter>('all');
@@ -53,18 +85,27 @@ export default function NotificationCenter({ state, read, onRead, onHide, onRetr
         {state.kind === 'ready' && visible.length > 0 && <ul className="inbox-list" aria-label="Список уведомлений">{visible.map((item, index) => {
           const presentation = notificationPresentation[item.type];
           const isRead = read.has(item.id);
+          const reading = pendingRead.has(item.id);
+          const deleting = pendingDelete.has(item.id);
+          const actionPending = reading || deleting;
+          const itemTitle = title(item);
           const startsDay = index === 0 || localDayKey(item.createdAt) !== localDayKey(visible[index - 1].createdAt);
           return <li key={item.id}>{startsDay && <h3 className="inbox-day">{notificationDayLabel(item.createdAt)}</h3>}
             <article className={`inbox-card ${isRead ? 'is-read' : 'is-unread'}`} aria-labelledby={`notification-${item.id}`}>
               <span className={`inbox-type inbox-type-${presentation.tone}`} aria-hidden="true">{item.type === 'PAYMENT_REMINDER' ? '!' : item.type === 'PAYMENT_PROBLEM' ? <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 22 21H2L12 3Z" fill="currentColor" /><path d="M12 9v5m0 3v.2" stroke="white" strokeWidth="2" strokeLinecap="round" /></svg> : presentation.icon}</span>
               <div className="inbox-card-body">
                 <button type="button" className="inbox-card-open" onClick={() => openDetails(item)} aria-label={`Открыть: ${title(item)}`}><span className="inbox-card-heading"><span id={`notification-${item.id}`} className="inbox-card-title">{title(item)}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time></span><span className="inbox-message block">{formatNotificationMessage(item.message)}</span></button>
-                <div className="inbox-card-footer">{isRead ? <span className="inbox-read-status">✓ Прочитано</span> : <><span className="inbox-unread-status"><span aria-hidden="true" />Новое</span><button type="button" className="inbox-read-button" disabled={pendingRead.has(item.id) || pendingDelete.has(item.id)} onClick={() => onRead(item.id)}>{pendingRead.has(item.id) ? 'Сохраняем…' : 'Прочитать'}</button></>}</div>
-                {renderPaymentActions?.(item)}
-                <div className="inbox-menu" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(null); }} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMenu(null); event.currentTarget.querySelector('button')?.focus(); } }}>
-                  <button type="button" className="inbox-menu-trigger" aria-label={`Управление уведомлением: ${title(item)}`} aria-expanded={menu === item.id} onClick={() => setMenu(current => current === item.id ? null : item.id)}>⋮</button>
-                  {menu === item.id && <div className="inbox-menu-actions" role="group" aria-label="Управление уведомлением">{!isRead && <button type="button" disabled={pendingRead.has(item.id) || pendingDelete.has(item.id)} onClick={() => { onRead(item.id); setMenu(null); }}>Отметить как прочитанное</button>}<button type="button" disabled={pendingRead.has(item.id) || pendingDelete.has(item.id)} onClick={() => { onHide(item.id); setMenu(null); }} className="text-red-700">{demo ? 'Скрыть в демо' : pendingDelete.has(item.id) ? 'Удаляем…' : 'Удалить уведомление'}</button></div>}
+                <div className="inbox-card-footer">
+                  {isRead ? <span className="inbox-read-status">✓ Прочитано</span> : <>
+                    <span className="inbox-unread-status"><span aria-hidden="true" />Новое</span>
+                    <button type="button" className="inbox-read-button" disabled={actionPending} onClick={() => onRead(item.id)}>{reading ? 'Сохраняем…' : 'Прочитать'}</button>
+                  </>}
                 </div>
+                {renderPaymentActions?.(item)}
+                <NotificationMenu title={itemTitle} open={menu === item.id} disabled={actionPending}
+                  deleteLabel={demo ? 'Скрыть в демо' : deleting ? 'Удаляем…' : 'Удалить уведомление'}
+                  onToggle={() => setMenu(current => current === item.id ? null : item.id)}
+                  onClose={() => setMenu(null)} onDelete={() => onHide(item.id)} />
               </div>
             </article>
           </li>;

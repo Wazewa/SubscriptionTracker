@@ -13,11 +13,11 @@ export function donutPath(start: number, end: number): string {
   return `M ${point(100, start)} A 100 100 0 0 1 ${point(100, middle)} A 100 100 0 0 1 ${point(100, end)} L ${point(54, end)} A 54 54 0 0 0 ${point(54, middle)} A 54 54 0 0 0 ${point(54, start)} Z`;
 }
 
-export function categorySegments(categories: CategoryTotal[]) {
+export function categorySegments(categories: CategoryTotal[], groupSmall = true) {
   const positive = categories.filter((category) => category.amountMinor > 0);
   const total = positive.reduce((sum, category) => sum + category.amountMinor, 0);
   // The detailed modal retains every category. Only the chart groups shares below 1%.
-  const grouped = positive.filter(category => category.other || category.amountMinor / total < 0.01);
+  const grouped = groupSmall ? positive.filter(category => category.other || category.amountMinor / total < 0.01) : [];
   const visible = positive.filter(category => !grouped.includes(category));
   if (grouped.length) visible.push({ id: '__chart_other__', name: 'Другое', other: true,
     amountMinor: grouped.reduce((sum, category) => sum + category.amountMinor, 0) });

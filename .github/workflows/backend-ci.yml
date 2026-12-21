@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   build:
+    name: Backend build
     runs-on: ubuntu-latest
 
     steps:
@@ -51,6 +52,7 @@ jobs:
           cd backend
           docker build -t subscriptiontracker-test .
   security:
+    name: Backend security
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

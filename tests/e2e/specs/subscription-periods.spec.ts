@@ -57,7 +57,7 @@ test('calendar periods can be created, filtered and changed using the local API'
 
   await page.reload();
   await expect(filter.locator('option')).toHaveText([
-    'Все периоды', 'Еженедельно', 'Ежемесячно', periods[0].label, periods[1].label, 'Ежегодно', 'Свой период',
+    'Все периоды', 'Ежедневно', 'Еженедельно', 'Ежемесячно', periods[0].label, periods[1].label, 'Ежегодно', 'Свой период',
   ]);
   for (const subscription of subscriptions) {
     await filter.selectOption(subscription.period.value);

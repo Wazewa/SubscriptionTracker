@@ -27,7 +27,7 @@ async function login(page: Page, email: string = USER.email, password: string = 
   await page.goto('/login');
   await page.locator('#email').fill(email);
   await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
@@ -107,7 +107,7 @@ test.describe('Редактирование подписки (Subscription Editi
     await page.goto('/subscriptions');
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: /Редактировать|Изменить/i }).click();
+    await page.getByRole('menuitem', { name: /Редактировать|Изменить/i }).click();
 
     await expect(page).toHaveURL(new RegExp(`/subscriptions/${sub.id}/edit$`));
     await expect(page.getByRole('heading', { name: 'Редактирование подписки' })).toBeVisible();
@@ -175,6 +175,11 @@ test.describe('Редактирование подписки (Subscription Editi
     await expect(page).toHaveURL(/\/subscriptions$/);
     const inDb = await getSubscriptionById(sub.id);
     expect(inDb.period).toBe('YEARLY');
+    const row = page.getByRole('row').filter({ hasText: 'Тест Период' });
+    await expect(row).toContainText('Ежегодно');
+    await page.goto('/dashboard');
+    const monthly = page.getByRole('article', { name: 'Подписки обходятся в месяц' });
+    await expect(monthly.locator('p').first()).toHaveText(/^100\s*₽$/);
   });
 
   test('ID 6: Успешное изменение даты списания', async ({ page, request }) => {
@@ -274,6 +279,7 @@ test.describe('Редактирование подписки (Subscription Editi
     await page.locator('#subscription-price').fill('999');
 
     await page.getByRole('button', { name: 'Отменить' }).click();
+    await page.getByRole('dialog', { name: 'Вы уверены, что хотите уйти?' }).getByRole('button', { name: 'Уйти' }).click();
 
     await expect(page).toHaveURL(/\/subscriptions$/);
     await expect(page.getByText('Подписка До Отмены')).toBeVisible();
@@ -290,12 +296,13 @@ test.describe('Редактирование подписки (Subscription Editi
     await page.goto('/subscriptions');
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: /Редактировать|Изменить/i }).click();
+    await page.getByRole('menuitem', { name: /Редактировать|Изменить/i }).click();
 
     await expect(page).toHaveURL(new RegExp(`/subscriptions/${sub.id}/edit$`));
     await page.locator('#subscription-name').fill('Отмененный Back');
 
     await page.goBack();
+    await page.getByRole('dialog', { name: 'Вы уверены, что хотите уйти?' }).getByRole('button', { name: 'Уйти' }).click();
 
     await expect(page).toHaveURL(/\/subscriptions$/);
     await expect(page.getByText('Подписка Back Test')).toBeVisible();
@@ -319,11 +326,11 @@ test.describe('Редактирование подписки (Subscription Editi
     const summaryRes = await request.get(`${API_BASE}/api/dashboard/summary`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
-    if (summaryRes.status() === 200) {
-      const summary = await summaryRes.json();
-      const val = summary.currencies?.[0]?.monthlyEquivalent ?? summary.totalMonthlyExpenses;
-      expect(Number(val)).toBe(500);
-    }
+    expect(summaryRes.status()).toBe(200);
+    const summary = await summaryRes.json();
+    expect(Number(summary.currencies[0].monthlyEquivalent)).toBe(500);
+    const monthly = page.getByRole('article', { name: 'Подписки обходятся в месяц' });
+    await expect(monthly).toContainText(/500\s*₽/);
   });
 
   test('ID 14: Проверка редактирования подписки после обновления страницы', async ({ page, request }) => {
@@ -621,6 +628,9 @@ test.describe('Редактирование подписки (Subscription Editi
     await page.locator('#subscription-name').fill('Без Авторизации');
     await page.getByRole('button', { name: /Сохранить/i }).click();
 
+    const expired = page.getByRole('dialog', { name: 'Сессия истекла' });
+    await expect(expired).toBeVisible();
+    await expired.getByRole('button', { name: 'Выйти' }).click();
     await expect(page).toHaveURL(/\/login/);
 
     const res = await request.put(`${API_BASE}/api/subscriptions/${sub.id}`, {

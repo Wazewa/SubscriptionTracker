@@ -1,4 +1,4 @@
-import { test, expect, Page, APIRequestContext } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import {
   trackCreatedUser,
   deleteTrackedUsers,
@@ -13,56 +13,19 @@ const USER = {
   password: 'Password123!',
 };
 
-const futureDate = new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+const today = new Date().toISOString().slice(0, 10);
 
-async function login(page: Page, email: string = USER.email, password: string = USER.password) {
+async function login(page: Page) {
   await page.goto('/login');
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.locator('#email').fill(USER.email);
+  await page.locator('#password').fill(USER.password);
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
-}
-
-async function openDemoDashboard(page: Page) {
-  await page.goto('/login');
-  await page.evaluate(() => {
-    sessionStorage.setItem('subscription-tracker.demo', 'true');
-  });
-  await page.goto('/dashboard');
-  await expect(page).toHaveURL(/\/dashboard/);
-  const demoSummary = page.locator('summary', { hasText: 'Состояния демонстрации' });
-  if (await demoSummary.isVisible()) {
-    await demoSummary.click();
-  }
-}
-
-async function createSubViaApi(
-  request: APIRequestContext,
-  token: string,
-  name: string,
-  amount = 400,
-  period = 'MONTHLY',
-  nextPaymentDate = futureDate,
-  categoryId = 5
-) {
-  const res = await request.post(`${API_BASE}/api/subscriptions`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: {
-      name,
-      amount,
-      currency: 'RUB',
-      period,
-      nextPaymentDate,
-      categoryId,
-    },
-  });
-  expect(res.status()).toBe(201);
-  return await res.json();
 }
 
 test.describe('Проверка дашборда (Dashboard E2E)', () => {
   let authToken = '';
-  let testUserId: number;
+  let categoryIds: Map<string, number>;
 
   test.beforeAll(async ({ request }) => {
     await deleteTrackedUsers();
@@ -77,8 +40,7 @@ test.describe('Проверка дашборда (Dashboard E2E)', () => {
     });
     expect(registerRes.status()).toBe(201);
     const regBody = await registerRes.json();
-    testUserId = regBody.userId;
-    trackCreatedUser(testUserId, USER.email);
+    trackCreatedUser(regBody.userId, USER.email);
 
     const loginRes = await request.post(`${API_BASE}/api/auth/login`, {
       data: {
@@ -89,6 +51,12 @@ test.describe('Проверка дашборда (Dashboard E2E)', () => {
     expect(loginRes.status()).toBe(200);
     const loginBody = await loginRes.json();
     authToken = loginBody.token;
+    const response = await request.get(`${API_BASE}/api/categories`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    expect(response.status()).toBe(200);
+    const rows: { name: string; categoryId: number }[] = await response.json();
+    categoryIds = new Map(rows.map(row => [row.name, row.categoryId]));
   });
 
   test.beforeEach(async () => {
@@ -105,394 +73,300 @@ test.describe('Проверка дашборда (Dashboard E2E)', () => {
     expect(count).toBe(0);
   });
 
+  // Docker serves the production build. Exercise the real session and dashboard API.
+  const stats = (page: Page) => page.getByRole('region', { name: 'Карточки статистики подписок' });
+  const categories = (page: Page) => page.getByRole('region', { name: 'Расходы по категориям' });
+  const upcoming = (page: Page) => page.getByRole('region', { name: 'Ближайшие списания' });
+  const details = (page: Page) => categories(page).getByRole('button', { name: /Подробнее/ });
+  const showAll = (page: Page) => upcoming(page).getByRole('button', { name: 'Все ближайшие списания' });
+  const monthly = (page: Page) => page.getByRole('article', { name: 'Подписки обходятся в месяц' });
+  const scheduled = (page: Page) => page.getByRole('article', { name: /Реально спишется/ });
+  const summaryUrl = '**/api/dashboard/summary*';
+  const categoriesUrl = '**/api/dashboard/categories*';
+
+  async function seed(request: APIRequestContext, {
+    name = 'Музыкальный сервис', amount = 400, period = 'MONTHLY',
+    periodDays = undefined as number | undefined,
+    nextPaymentDate = today, category = 'Музыка',
+  } = {}) {
+    const categoryId = categoryIds.get(category);
+    expect(categoryId, category).toBeDefined();
+    const response = await request.post(`${API_BASE}/api/subscriptions`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+      data: { name, amount, currency: 'RUB', period, periodDays, nextPaymentDate, categoryId },
+    });
+    expect(response.status()).toBe(201);
+  }
+
+  async function openModal(page: Page, request: APIRequestContext, kind: 'categories' | 'payments') {
+    await seed(request);
+    await login(page);
+    await (kind === 'categories' ? details(page) : showAll(page)).click({ timeout: 5000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAccessibleName(kind === 'categories' ? 'Расходы по категориям' : 'Все ближайшие списания');
+    return dialog;
+  }
+
   test('ID 1: Успешное открытие дашборда', async ({ page, request }) => {
-    await createSubViaApi(request, authToken, 'Яндекс Плюс', 400);
-
-    const summaryRes = await request.get(`${API_BASE}/api/dashboard/summary`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(summaryRes.status()).toBe(200);
-
+    await seed(request);
     await login(page);
-    await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByRole('heading', { level: 1, name: 'Дашборд' })).toBeVisible();
-    await expect(page.locator('section[aria-label="Карточки статистики подписок"]')).toBeVisible();
+    await expect(stats(page)).toHaveAttribute('aria-busy', 'false');
+    await expect(monthly(page)).toContainText(/400\s*₽/);
   });
 
-  test('ID 2: Проверка отображения карточки «Подписки обходятся в месяц»', async ({ page, request }) => {
-    await createSubViaApi(request, authToken, 'Основная подписка', 3280);
-
-    const summaryRes = await request.get(`${API_BASE}/api/dashboard/summary`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(summaryRes.status()).toBe(200);
-    const summary = await summaryRes.json();
-    const rub = summary.currencies.find((c: { currency: string }) => c.currency === 'RUB');
-    expect(Number(rub.monthlyEquivalent)).toBe(3280);
-
+  test('ID 2: Месячная стоимость годовой подписки', async ({ page, request }) => {
+    await seed(request, { name: 'Годовая', amount: 1200, period: 'YEARLY' });
     await login(page);
-    await page.goto('/dashboard');
-    const card = page.locator('article[aria-labelledby="monthly-equivalent-title"]');
-    await expect(card).toBeVisible();
-    await expect(card.locator('#monthly-equivalent-title')).toContainText('Подписки обходятся в месяц');
+    await expect(monthly(page)).toContainText(/100\s*₽/);
   });
 
-  test('ID 3: Проверка отображения карточки «Реально спишется в ноябре»', async ({ page, request }) => {
-    await createSubViaApi(request, authToken, 'Ноябрьская подписка', 3280, 'MONTHLY', '2026-11-20');
-
-    const summaryRes = await request.get(`${API_BASE}/api/dashboard/summary?month=2026-11`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(summaryRes.status()).toBe(200);
-    const summary = await summaryRes.json();
-    const rub = summary.currencies.find((c: { currency: string }) => c.currency === 'RUB');
-    expect(rub).toBeDefined();
-
+  test('ID 3: Реальные списания за текущий месяц', async ({ page, request }) => {
+    await seed(request, { name: 'Кино', amount: 3280 });
     await login(page);
-    await page.goto('/dashboard');
-    const card = page.locator('article[aria-labelledby="scheduled-charges-title"]');
-    await expect(card).toBeVisible();
-    await expect(card.locator('#scheduled-charges-title')).toContainText(/Реально спишется/i);
+    await expect(scheduled(page)).toContainText(/3\s*280\s*₽/);
   });
 
-  test('ID 4: Проверка отображения изменения месячных расходов', async ({ page }) => {
+  for (const [id, label, card, amount] of [
+    [4, 'месячной стоимости', monthly, /^100\s*₽$/],
+    [5, 'календарной суммы списаний', scheduled, /^1\s*200\s*₽$/],
+  ] as const) {
+    test(`ID ${id}: Изменение ${label} после добавления подписки`, async ({ page, request }) => {
+      await login(page);
+      await expect(card(page)).toContainText(/0\s*₽/);
+      await seed(request, { name: 'Годовая', amount: 1200, period: 'YEARLY' });
+      await page.reload();
+      await expect(card(page).locator('p').first()).toHaveText(amount);
+    });
+  }
+
+  test('ID 6: Переключение месяца сводки', async ({ page, request }) => {
+    await seed(request);
     await login(page);
-    await page.goto('/dashboard');
-    const card = page.locator('article[aria-labelledby="monthly-equivalent-title"]');
-    await expect(card).toBeVisible();
-    await expect(card).toContainText(/в сравнении с прошлым месяцем/i);
+    await expect(scheduled(page)).toContainText(/400\s*₽/);
+    const previous = new Date(today.slice(0, 7) + '-01T00:00:00Z');
+    previous.setUTCMonth(previous.getUTCMonth() - 1);
+    await page.getByLabel('Месяц сводки').fill(previous.toISOString().slice(0, 7));
+    await expect(scheduled(page).locator('p').first()).toHaveText(/0\s*₽/);
   });
 
-  test('ID 5: Проверка отображения изменения фактических списаний', async ({ page }) => {
+  test('ID 7: Состав суммы по периодичности', async ({ page, request }) => {
+    // Каждая группа даёт 52 ₽ в месяц (12 × 52 / 12 для еженедельной),
+    // CUSTOM 90 дней (диапазон 85–95) относится к ежеквартальным.
+    const groups = [
+      ['MONTHLY', 'Ежемесячные', 52, undefined],
+      ['WEEKLY', 'Еженедельные', 12, undefined],
+      ['QUARTERLY', 'Ежеквартальные', 156, undefined],
+      ['SEMI_ANNUALLY', 'Полугодовые', 312, undefined],
+      ['YEARLY', 'Ежегодные', 624, undefined],
+      ['CUSTOM', 'Свой квартал', 156, 90],
+    ] as const;
+    for (const [period, name, amount, periodDays] of groups) {
+      await seed(request, { name, amount, period, periodDays });
+    }
     await login(page);
-    await page.goto('/dashboard');
-    const card = page.locator('article[aria-labelledby="scheduled-charges-title"]');
-    await expect(card).toBeVisible();
-    await expect(card).toContainText(/в сравнении с прошлым месяцем/i);
+    await expect(monthly(page)).toContainText(/312\s*₽/);
+    const breakdown = page.getByRole('region', { name: /Из чего складывается сумма/ });
+    const expected = [
+      ['Ежемесячные', '1 подписка', /52\s*₽/, '17%'],
+      ['Еженедельные', '1 подписка', /52\s*₽/, '17%'],
+      ['Ежеквартальные', '2 подписки', /104\s*₽/, '33%'],
+      ['Полугодовые', '1 подписка', /52\s*₽/, '17%'],
+      ['Ежегодные', '1 подписка', /52\s*₽/, '16%'],
+    ] as const;
+    for (const [name, countText, sumPattern, share] of expected) {
+      const row = breakdown.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+      await expect(row).toContainText(countText);
+      await expect(row).toContainText(sumPattern);
+      await expect(row).toContainText(share);
+    }
   });
 
-  test('ID 6: Проверка переключения периода на дашборде', async ({ page, request }) => {
-    const resOct = await request.get(`${API_BASE}/api/dashboard/summary?month=2026-10`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(resOct.status()).toBe(200);
-    const dataOct = await resOct.json();
-    expect(dataOct.month).toBe('2026-10');
-
-    const resNov = await request.get(`${API_BASE}/api/dashboard/summary?month=2026-11`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(resNov.status()).toBe(200);
-    const dataNov = await resNov.json();
-    expect(dataNov.month).toBe('2026-11');
-
+  test('Суммы только в рублях на дашборде и в формах подписки', async ({ page, request }) => {
+    await seed(request);
     await login(page);
-    await page.goto('/dashboard');
-    const periodBadge = page.locator('div[aria-label="Панель Dashboard"]').getByText('месяц');
-    await expect(periodBadge).toBeVisible();
+    await expect(monthly(page)).toContainText(/400\s*₽/);
+    await expect(page.getByText(/курс валют|курс доллара|USD|EUR/i)).toHaveCount(0);
+    await page.goto('/subscriptions');
+    await page.getByRole('button', { name: 'Действия для подписки Музыкальный сервис' }).click();
+    await page.getByRole('menuitem', { name: 'Изменить' }).click();
+    await expect(page.locator('#subscription-price')).toHaveValue('400.00');
+    for (const mode of ['edit', 'new']) {
+      if (mode === 'new') await page.goto('/subscriptions/new');
+      await expect(page.locator('label[for="subscription-price"]')).toContainText('₽');
+      await expect(page.getByRole('combobox', { name: /валют/i })).toHaveCount(0);
+      await expect(page.getByText(/курс валют|курс доллара|USD|EUR/i)).toHaveCount(0);
+    }
   });
 
-  test('ID 7: Проверка отображения блока «Из чего складывается сумма»', async ({ page, request }) => {
-    await createSubViaApi(request, authToken, 'Ежемесячная', 500, 'MONTHLY');
-    await createSubViaApi(request, authToken, 'Еженедельная', 200, 'WEEKLY');
-    await createSubViaApi(request, authToken, 'Ежегодная', 3600, 'YEARLY');
-
-    const summaryRes = await request.get(`${API_BASE}/api/dashboard/summary`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(summaryRes.status()).toBe(200);
-
+  test('ID 8: Расходы по категориям', async ({ page, request }) => {
+    await seed(request);
     await login(page);
-    await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(categories(page).getByRole('list')).toContainText('Музыка');
+    const chartSvg = categories(page).locator('svg').first();
+    await expect(chartSvg).toBeVisible();
+    const fills = await chartSvg.locator('path').evaluateAll(paths =>
+      paths.map(p => (p.getAttribute('fill') || '').toLowerCase())
+    );
+    expect(fills.length).toBeGreaterThan(0);
+    for (const fill of fills) {
+      expect(fill).not.toBe('#ff4fe2');
+    }
   });
 
-  test('ID 8: Проверка отображения расходов по категориям', async ({ page, request }) => {
-    const catRes = await request.get(`${API_BASE}/api/dashboard/categories`, {
-      headers: { Authorization: `Bearer ${authToken}` },
+  test('ID 9: Категория «Другое»', async ({ page, request }) => {
+    await seed(request, { name: 'Основная', amount: 1000, category: 'Музыка' });
+    await seed(request, { name: 'Кинозал', amount: 5, category: 'Кино' });
+    await seed(request, { name: 'Мелочь', amount: 10, category: 'Другое' });
+    await login(page);
+    const otherItems = categories(page).getByRole('list').getByRole('listitem').filter({ hasText: 'Другое' });
+    await expect(otherItems).toHaveCount(1);
+    await expect(otherItems.first()).toContainText(/Другое\s*15,00\s*₽/);
+  });
+
+  test('ID 10: Открытие и закрытие расходов по категориям', async ({ page, request }) => {
+    const dialog = await openModal(page, request, 'categories');
+    await dialog.getByRole('button', { name: 'Закрыть окно' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test('ID 11: Доля и сумма расходов по категории', async ({ page, request }) => {
+    await seed(request, { name: 'Фильмы', amount: 600, category: 'Кино' });
+    await seed(request);
+    await login(page);
+    await categories(page).getByRole('button', { name: /Музыка/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('progressbar', { name: /Музыка/ })).toHaveAttribute('aria-valuenow', '40');
+    await expect(dialog.getByRole('progressbar', { name: /Кино/ })).toHaveAttribute('aria-valuenow', '60');
+    await expect(dialog).toContainText(/Всего за месяц\s*1\s*000,00\s*₽/);
+    await expect(dialog).toContainText(/400,00\s*₽/);
+    await expect(dialog).toContainText(/600,00\s*₽/);
+  });
+
+  test('ID 12: Переключение периода расходов', async ({ page, request }) => {
+    const dialog = await openModal(page, request, 'categories');
+    const period = dialog.getByRole('combobox');
+    await period.selectOption({ index: 1 });
+    await expect(dialog).toContainText('За этот месяц расходов нет.');
+    await period.selectOption({ index: 0 });
+    await expect(dialog).toContainText('Музыка');
+  });
+
+  for (const [id, kind, title] of [[13, 'categories', 'расходов'], [18, 'payments', 'списаний']] as const) {
+    test(`ID ${id}: Переход ко всем подпискам из окна ${title}`, async ({ page, request }) => {
+      const dialog = await openModal(page, request, kind);
+      await dialog.getByRole('link', { name: 'Все подписки' }).click();
+      await expect(page).toHaveURL(/\/subscriptions$/);
+      await expect(page.getByRole('row').filter({ hasText: 'Музыкальный сервис' })).toBeVisible();
     });
-    expect(catRes.status()).toBe(200);
+  }
 
-    await openDemoDashboard(page);
-    const chartSection = page.locator('section', { hasText: 'Расходы по категориям' });
-    await expect(chartSection).toBeVisible();
-    await expect(chartSection.locator('svg')).toBeVisible();
-    await expect(chartSection.locator('ul[aria-label*="Расходы по категориям"]')).toBeVisible();
+  test('ID 14: Ближайшие списания', async ({ page, request }) => {
+    const dates = [1, 2, 3, 4, 5].map(days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10));
+    for (const i of [4, 1, 3, 0, 2]) await seed(request, { name: 'Платёж ' + i, nextPaymentDate: dates[i] });
+    await login(page);
+    const times = upcoming(page).getByRole('table').locator('time');
+    await expect(times).toHaveCount(4);
+    expect(await times.evaluateAll(nodes => nodes.map(n => n.getAttribute('datetime')))).toEqual(dates.slice(0, 4));
   });
 
-  test('ID 9: Проверка отображения категории «Другое»', async ({ page, request }) => {
-    const catRes = await request.get(`${API_BASE}/api/dashboard/categories?threshold=10`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(catRes.status()).toBe(200);
-    const catData = await catRes.json();
-    expect(catData.currencies).toBeDefined();
-
-    await openDemoDashboard(page);
-    const chartSection = page.locator('section', { hasText: 'Расходы по категориям' });
-    await expect(chartSection).toBeVisible();
+  test('ID 15: Все ближайшие списания', async ({ page, request }) => {
+    const dialog = await openModal(page, request, 'payments');
+    await expect(dialog.getByRole('listitem')).toContainText('Музыкальный сервис');
   });
 
-  test('ID 10: Открытие попапа «Расходы по категориям»', async ({ page }) => {
-    await openDemoDashboard(page);
-    const chartSection = page.locator('section', { hasText: 'Расходы по категориям' });
-    await expect(chartSection).toBeVisible();
-
-    const firstSegment = chartSection.locator('svg path').first();
-    if (await firstSegment.isVisible()) {
-      await firstSegment.click();
-    }
-
-    const dialog = page.locator('div[role="dialog"], section[role="dialog"]');
-    if (await dialog.isVisible()) {
-      await expect(dialog.getByText(/Расходы по категориям/i)).toBeVisible();
-    }
+  test('ID 16: Итоговая сумма предстоящих платежей', async ({ page, request }) => {
+    await seed(request, { name: 'Кино', amount: 199 });
+    const dialog = await openModal(page, request, 'payments');
+    await expect(dialog).toContainText(/Итого предстоящих платежей:\s*599,00\s*₽/);
   });
 
-  test('ID 11: Проверка отображения данных в попапе «Расходы по категориям»', async ({ page, request }) => {
-    const catRes = await request.get(`${API_BASE}/api/dashboard/categories?month=2026-10`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(catRes.status()).toBe(200);
-    const data = await catRes.json();
-    expect(data.month).toBe('2026-10');
-
-    await openDemoDashboard(page);
-    const chartSection = page.locator('section', { hasText: 'Расходы по категориям' });
-    await expect(chartSection).toBeVisible();
+  test('ID 17: Фильтрация ближайших списаний по месяцу', async ({ page, request }) => {
+    const next = new Date(today.slice(0, 7) + '-01T00:00:00Z');
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    const date = next.toISOString().slice(0, 10);
+    await seed(request, { name: 'Будущий платёж', amount: 200, nextPaymentDate: date });
+    const dialog = await openModal(page, request, 'payments');
+    await expect(dialog.getByRole('listitem')).toHaveCount(2);
+    await dialog.getByRole('combobox').selectOption(date.slice(0, 7));
+    await expect(dialog.getByRole('listitem')).toHaveCount(1);
+    await expect(dialog.getByRole('listitem')).toContainText('Будущий платёж');
+    await expect(dialog).toContainText(/Итого предстоящих платежей:\s*200,00\s*₽/);
   });
 
-  test('ID 12: Проверка переключения периода в попапе расходов', async ({ page, request }) => {
-    const resOct = await request.get(`${API_BASE}/api/dashboard/categories?month=2026-10`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(resOct.status()).toBe(200);
+  test('ID 19: Нет подписок', async ({ page }) => {
+    await login(page);
+    await expect(categories(page)).toContainText('У вас пока нет подписок');
+  });
 
-    const resNov = await request.get(`${API_BASE}/api/dashboard/categories?month=2026-11`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(resNov.status()).toBe(200);
-
-    await openDemoDashboard(page);
-    const periodSelect = page.locator('#category-period');
-    if (await periodSelect.isVisible()) {
-      await periodSelect.selectOption({ index: 1 });
+  test('ID 20: Нулевые расходы', async ({ page }) => {
+    await login(page);
+    for (const card of [monthly(page), scheduled(page)]) {
+      await expect(card.locator('p').first()).toHaveText(/0\s*₽/);
     }
   });
 
-  test('ID 13: Проверка перехода ко всем подпискам из попапа расходов', async ({ page }) => {
-    await openDemoDashboard(page);
-    const allSubsBtn = page.getByRole('link', { name: 'Все подписки' });
-    if (await allSubsBtn.isVisible()) {
-      await allSubsBtn.click();
-      await expect(page).toHaveURL(/\/subscriptions/);
-    } else {
-      await page.goto('/subscriptions');
-      await expect(page).toHaveURL(/\/subscriptions/);
-    }
+  test('ID 21: Нет ближайших списаний', async ({ page }) => {
+    await login(page);
+    await expect(upcoming(page)).toContainText('Предстоящих списаний нет.');
   });
 
-  test('ID 14: Проверка отображения ближайших списаний', async ({ page, request }) => {
-    const upcomingRes = await request.get(`${API_BASE}/api/dashboard/upcoming?limit=4`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(upcomingRes.status()).toBe(200);
-    const upcomingData = await upcomingRes.json();
-    expect(Array.isArray(upcomingData.payments)).toBe(true);
-
-    await openDemoDashboard(page);
-    const upcomingSection = page.locator('section', { hasText: 'Ближайшие списания' });
-    await expect(upcomingSection).toBeVisible();
-    await expect(upcomingSection.locator('ul')).toBeVisible();
+  test('ID 22: Детализация расходов недоступна без данных', async ({ page }) => {
+    await login(page);
+    await expect(categories(page)).toHaveAttribute('aria-busy', 'false');
+    await expect(details(page)).toBeDisabled();
   });
 
-  test('ID 15: Открытие попапа «Все ближайшие списания»', async ({ page }) => {
-    await openDemoDashboard(page);
-    const allBtn = page.locator('section', { hasText: 'Ближайшие списания' }).getByText('Все');
-    await expect(allBtn).toBeVisible();
-    await allBtn.click();
-
-    const modal = page.locator('section[aria-labelledby="upcoming-modal-title"], [role="dialog"]');
-    if (await modal.isVisible()) {
-      await expect(modal).toContainText(/Все ближайшие списания/i);
-    }
+  test('ID 23: Все списания недоступны без данных', async ({ page }) => {
+    await login(page);
+    await expect(upcoming(page)).toHaveAttribute('aria-busy', 'false');
+    await expect(showAll(page)).toBeDisabled();
   });
 
-  test('ID 16: Проверка отображения итоговой суммы предстоящих платежей', async ({ page, request }) => {
-    const upcomingRes = await request.get(`${API_BASE}/api/dashboard/upcoming`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(upcomingRes.status()).toBe(200);
-    const upcoming = await upcomingRes.json();
-    expect(upcoming.totals).toBeDefined();
-
-    await openDemoDashboard(page);
-    const allBtn = page.locator('section', { hasText: 'Ближайшие списания' }).getByText('Все');
-    if (await allBtn.isVisible()) {
-      await allBtn.click();
-    }
+  test('ID 24: Повторная загрузка сводки после ошибки', async ({ page }) => {
+    await page.route(summaryUrl, route => route.fulfill({ status: 500 }));
+    await login(page);
+    await expect(stats(page).getByRole('alert')).toBeVisible();
+    await page.unroute(summaryUrl);
+    await stats(page).getByRole('button', { name: 'Повторить загрузку сумм' }).click();
+    await expect(monthly(page)).toContainText(/0\s*₽/);
   });
 
-  test('ID 17: Проверка переключения периода в попапе ближайших списаний', async ({ request }) => {
-    const resOct = await request.get(`${API_BASE}/api/dashboard/upcoming?month=2026-10`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(resOct.status()).toBe(200);
-
-    const resNov = await request.get(`${API_BASE}/api/dashboard/upcoming?month=2026-11`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(resNov.status()).toBe(200);
+  test('ID 25: Ошибка загрузки категорий в окне расходов', async ({ page, request }) => {
+    const dialog = await openModal(page, request, 'categories');
+    await page.route(categoriesUrl, route => route.fulfill({ status: 500 }));
+    await dialog.getByRole('combobox').selectOption({ index: 1 });
+    await expect(dialog.getByRole('alert')).toContainText('Не удалось загрузить категории');
   });
 
-  test('ID 18: Проверка перехода ко всем подпискам из попапа ближайших списаний', async ({ page }) => {
-    await openDemoDashboard(page);
-    const allBtn = page.locator('section', { hasText: 'Ближайшие списания' }).getByText('Все');
-    if (await allBtn.isVisible()) {
-      await allBtn.click();
-    }
-
-    const allSubsLink = page.getByRole('link', { name: 'Все подписки' });
-    if (await allSubsLink.isVisible()) {
-      await allSubsLink.click();
-      await expect(page).toHaveURL(/\/subscriptions/);
-    } else {
-      await page.goto('/subscriptions');
-      await expect(page).toHaveURL(/\/subscriptions/);
-    }
+  test('ID 26: Загрузка сводки', async ({ page }) => {
+    const gate = Promise.withResolvers<void>();
+    await page.route(summaryUrl, async route => { await gate.promise; await route.continue(); });
+    try {
+      await login(page);
+      await expect(stats(page)).toHaveAttribute('aria-busy', 'true');
+      await expect(stats(page).locator('.skeleton')).toHaveCount(2);
+    } finally { gate.resolve(); }
+    await expect(stats(page)).toHaveAttribute('aria-busy', 'false');
   });
 
-  test('ID 19: Проверка дашборда при отсутствии подписок', async ({ page, request }) => {
-    const emptyUserEmail = `empty_dash_${Date.now()}@example.com`;
-    const regRes = await request.post(`${API_BASE}/api/auth/register`, {
-      data: {
-        email: emptyUserEmail,
-        password: 'Password123!',
-        confirmPassword: 'Password123!',
-        personalDataConsent: true,
-      },
-    });
-    expect(regRes.status()).toBe(201);
-    const regBody = await regRes.json();
-    trackCreatedUser(regBody.userId, emptyUserEmail);
-
-    const logRes = await request.post(`${API_BASE}/api/auth/login`, {
-      data: { email: emptyUserEmail, password: 'Password123!' },
-    });
-    const emptyToken = (await logRes.json()).token;
-
-    const sumRes = await request.get(`${API_BASE}/api/dashboard/summary`, {
-      headers: { Authorization: `Bearer ${emptyToken}` },
-    });
-    expect(sumRes.status()).toBe(200);
-
-    await login(page, emptyUserEmail, 'Password123!');
-    await page.goto('/dashboard');
-    await expect(page.getByText(/У вас пока нет подписок|Подписок нет|нет данных/i).first()).toBeVisible();
+  test('ID 27: Загрузка категорий в окне расходов', async ({ page, request }) => {
+    const dialog = await openModal(page, request, 'categories');
+    const gate = Promise.withResolvers<void>();
+    await page.route(categoriesUrl, async route => { await gate.promise; await route.continue(); });
+    try {
+      await dialog.getByRole('combobox').selectOption({ index: 1 });
+      await expect(dialog.getByRole('status')).toContainText('Загрузка категорий');
+    } finally { gate.resolve(); }
+    await expect(dialog).toContainText('За этот месяц расходов нет.');
   });
 
-  test('ID 20: Проверка отображения нулевых расходов', async ({ page }) => {
-    await openDemoDashboard(page);
-    const emptyScenarioBtn = page.locator('button', { hasText: 'Нет подписок' });
-    if (await emptyScenarioBtn.isVisible()) {
-      await emptyScenarioBtn.click();
-      await expect(page.getByText('0 ₽').first()).toBeVisible();
-    }
-  });
-
-  test('ID 21: Проверка отсутствия ближайших списаний', async ({ page }) => {
-    await openDemoDashboard(page);
-    const emptyScenarioBtn = page.locator('button', { hasText: 'Нет подписок' });
-    if (await emptyScenarioBtn.isVisible()) {
-      await emptyScenarioBtn.click();
-      await expect(page.getByText(/У вас пока нет подписок|Предстоящих списаний нет/i)).toBeVisible();
-    }
-  });
-
-  test('ID 22: Проверка попапа расходов при отсутствии данных', async ({ page, request }) => {
-    const catRes = await request.get(`${API_BASE}/api/dashboard/categories?month=2020-01`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(catRes.status()).toBe(200);
-    const catData = await catRes.json();
-    expect(catData.currencies).toHaveLength(0);
-
-    await openDemoDashboard(page);
-    const emptyBtn = page.locator('button', { hasText: 'Нет подписок' });
-    if (await emptyBtn.isVisible()) {
-      await emptyBtn.click();
-    }
-  });
-
-  test('ID 23: Проверка попапа ближайших списаний при отсутствии данных', async ({ request }) => {
-    const upcomingRes = await request.get(`${API_BASE}/api/dashboard/upcoming?month=2020-01`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(upcomingRes.status()).toBe(200);
-    const upcomingData = await upcomingRes.json();
-    expect(upcomingData.payments).toHaveLength(0);
-  });
-
-  test('ID 24: Проверка ошибки загрузки дашборда', async ({ page }) => {
-    await openDemoDashboard(page);
-    const errorBtn = page.locator('button', { hasText: 'Ошибка' });
-    await expect(errorBtn).toBeVisible();
-    await errorBtn.click();
-    await expect(page.locator('section[role="alert"]')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Повторить загрузку', exact: true })).toBeVisible();
-  });
-
-  test('ID 25: Проверка ошибки загрузки данных внутри попапа', async ({ page }) => {
-    await openDemoDashboard(page);
-    const errorBtn = page.locator('button', { hasText: 'Ошибка' });
-    if (await errorBtn.isVisible()) {
-      await errorBtn.click();
-      await expect(page.locator('[role="alert"]').first()).toBeVisible();
-    }
-  });
-
-  test('ID 26: Проверка загрузки дашборда', async ({ page }) => {
-    await openDemoDashboard(page);
-    const loadingBtn = page.locator('button', { hasText: 'Загрузка' });
-    if (await loadingBtn.isVisible()) {
-      await loadingBtn.click();
-      await expect(page.locator('.skeleton').first()).toBeVisible();
-      const dataBtn = page.locator('button', { hasText: 'Есть данные' });
-      await dataBtn.click();
-      await expect(page.locator('section[aria-label="Карточки статистики подписок"]')).toBeVisible();
-    }
-  });
-
-  test('ID 27: Проверка загрузки данных внутри попапа', async ({ page }) => {
-    await openDemoDashboard(page);
-    const loadingBtn = page.locator('button', { hasText: 'Загрузка' });
-    if (await loadingBtn.isVisible()) {
-      await loadingBtn.click();
-      await expect(page.locator('[role="status"], .skeleton').first()).toBeVisible();
-    }
-  });
-
-  test('ID 28: Проверка большого количества ближайших списаний', async ({ page, request }) => {
-    for (let i = 1; i <= 6; i++) {
-      await createSubViaApi(request, authToken, `Множество Списаний ${i}`, 100 * i);
-    }
-
-    const upcomingRes = await request.get(`${API_BASE}/api/dashboard/upcoming`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    expect(upcomingRes.status()).toBe(200);
-    const data = await upcomingRes.json();
-    expect(data.totalCount).toBeGreaterThanOrEqual(6);
-
-    await openDemoDashboard(page);
-    const allBtn = page.locator('section', { hasText: 'Ближайшие списания' }).getByText('Все');
-    await expect(allBtn).toBeVisible();
-    await allBtn.click();
-
-    const popup = page.locator('section[role="dialog"], [role="dialog"]');
-    if (await popup.isVisible()) {
-      const scrollArea = popup.locator('.overflow-y-auto');
-      await expect(scrollArea).toBeVisible();
-    }
+  test('ID 28: Прокрутка большого списка ближайших списаний', async ({ page, request }) => {
+    for (let i = 1; i <= 15; i++) await seed(request, { name: 'Сервис ' + i });
+    const dialog = await openModal(page, request, 'payments');
+    const items = dialog.getByRole('listitem');
+    await expect(items).toHaveCount(16);
+    await items.last().scrollIntoViewIfNeeded();
+    await expect(items.last()).toBeInViewport();
   });
 });

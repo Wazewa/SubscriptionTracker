@@ -67,6 +67,20 @@ test.describe('Регистрация (Registration & Validation E2E)', () => {
     expect(count).toBe(1);
   });
 
+  test('ID 2.1: Дубликат email в разном регистре', async ({ request }) => {
+    const response = await request.post(`${API_BASE}/api/auth/register`, {
+      data: {
+        ...UNIQUE_USER,
+        email: UNIQUE_USER.email.toUpperCase(),
+      },
+    });
+
+    expect([400, 409]).toContain(response.status());
+
+    const count = await countUsersByEmail(UNIQUE_USER.email);
+    expect(count).toBe(1);
+  });
+
   test('ID 3: Некорректный формат email', async ({ request }) => {
     const response = await request.post(`${API_BASE}/api/auth/register`, {
       data: {

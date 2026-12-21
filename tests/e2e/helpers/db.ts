@@ -131,3 +131,31 @@ export async function cleanAllTestUsers(): Promise<number> {
 export async function closeDbPool() {
   await pool.end();
 }
+
+export async function publishTestTemplate(name: string, category: string, period: string, amount: number) {
+  const result = await pool.query<{ id: string; category_id: number }>(
+    `INSERT INTO templates (name, category_id, period, amount, currency, status, updated_at)
+     VALUES ($1, (SELECT category_id FROM categories WHERE name_category = $2),
+             $3, $4, 'RUB', 'PUBLISHED', now())
+     RETURNING id, category_id`,
+    [name, category, period, amount],
+  );
+  return { id: Number(result.rows[0].id), categoryId: result.rows[0].category_id };
+}
+
+export async function deleteTestTemplate(id: number) {
+  await pool.query('DELETE FROM templates WHERE id = $1', [id]);
+}
+
+export async function makeTestAdmin(id: number, email: string) {
+  const result = await pool.query('UPDATE users SET admin = TRUE WHERE user_id = $1 AND email = $2', [id, email]);
+  if (result.rowCount !== 1) throw new Error('Не найден тестовый администратор');
+}
+
+export async function expireResetLink(id: number) {
+  const result = await pool.query(
+    "UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute' WHERE user_id = $1 AND used_at IS NULL",
+    [id],
+  );
+  if (result.rowCount !== 1) throw new Error('Ожидалась одна активная ссылка восстановления');
+}

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import jwt from 'jsonwebtoken';
 import {
   getUserByEmail,
@@ -18,7 +18,11 @@ const JWT_SECRET =
   'super-secret-jwt-key-for-e2e-testing-purposes-123456789012345678901234567890';
 
 test.describe('Авторизация (Authentication & JWT E2E)', () => {
-  let validJwtToken = '';
+  async function loginToken(request: APIRequestContext) {
+    const response = await request.post(`${API_BASE}/api/auth/login`, { data: TEST_USER });
+    expect(response.status()).toBe(200);
+    return (await response.json()).token as string;
+  }
   let testUserId: number | null = null;
 
   test.beforeAll(async ({ request }) => {
@@ -57,7 +61,7 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     await page.locator('#email').fill(TEST_USER.email);
     await page.locator('#password').fill(TEST_USER.password);
 
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText('Добавить подписку')).toBeVisible();
@@ -71,13 +75,13 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     const loginResponsePromise = page.waitForResponse(
       (resp) => resp.url().includes('/api/auth/login') && resp.status() === 200
     );
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     const loginResponse = await loginResponsePromise;
     const responseData = await loginResponse.json();
 
     expect(responseData).toHaveProperty('token');
-    validJwtToken = responseData.token;
+    const validJwtToken = responseData.token;
 
     await expect(page).toHaveURL(/\/dashboard/);
     const storedToken = await page.evaluate(() =>
@@ -100,6 +104,7 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
   });
 
   test('ID 3: Доступ к защищённому API с действующим JWT', async ({ request }) => {
+    const validJwtToken = await loginToken(request);
     expect(validJwtToken).toBeTruthy();
 
     const response = await request.get(`${API_BASE}/api/auth/me`, {
@@ -112,7 +117,7 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     const body = await response.json();
     expect(body.email.toLowerCase()).toBe(TEST_USER.email.toLowerCase());
     expect(body.userId).toBe(testUserId);
-    expect(body).toHaveProperty('status');
+    expect(body).toMatchObject({ status: 'PENDING', baseCurrency: 'RUB' });
   });
 
   test('ID 4: Неверный пароль', async ({ page }) => {
@@ -121,11 +126,11 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     await page.locator('#email').fill(TEST_USER.email);
     await page.locator('#password').fill('WrongPassword123!');
 
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     const alert = page.locator('p[role="alert"]');
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText(/Неверный email или пароль|Ошибка/i);
+    await expect(alert).toHaveText('Неверный email или пароль.');
     expect(page.url()).toContain('/login');
   });
 
@@ -135,11 +140,11 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     await page.locator('#email').fill('unknown@gmail.com');
     await page.locator('#password').fill('SomePassword123!');
 
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     const alert = page.locator('p[role="alert"]');
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText(/Неверный email или пароль|Ошибка/i);
+    await expect(alert).toHaveText('Неверный email или пароль.');
     expect(page.url()).toContain('/login');
   });
 
@@ -149,7 +154,7 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     await page.locator('#email').fill('');
     await page.locator('#password').fill(TEST_USER.password);
 
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     const emailInput = page.locator('#email');
     const isInvalid = await emailInput.evaluate((el: HTMLInputElement) => !el.checkValidity());
@@ -164,7 +169,7 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     await page.locator('#email').fill(TEST_USER.email);
     await page.locator('#password').fill('');
 
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     const passwordInput = page.locator('#password');
     const isInvalid = await passwordInput.evaluate((el: HTMLInputElement) => !el.checkValidity());
@@ -173,13 +178,19 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
     expect(page.url()).toContain('/login');
   });
 
+  test('ID 7.1: Короткий пароль отклоняется сервером', async ({ request }) => {
+    const response = await request.post('/api/auth/login', { data: { email: TEST_USER.email, password: '123' } });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({ message: 'Password must contain at least 8 characters' });
+  });
+
   test('ID 8: Некорректный формат email', async ({ page }) => {
     await page.goto('/login');
 
     await page.locator('#email').fill('ivanov.gmail.com');
     await page.locator('#password').fill(TEST_USER.password);
 
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
     const emailInput = page.locator('#email');
     const isInvalid = await emailInput.evaluate((el: HTMLInputElement) => !el.checkValidity());
@@ -226,6 +237,7 @@ test.describe('Авторизация (Authentication & JWT E2E)', () => {
   });
 
   test('ID 12: Изменённый JWT (нарушенная подпись)', async ({ request }) => {
+    const validJwtToken = await loginToken(request);
     expect(validJwtToken).toBeTruthy();
 
     const parts = validJwtToken.split('.');

@@ -23,7 +23,7 @@ async function login(page: Page, email: string = USER.email, password: string = 
   await page.goto('/login');
   await page.locator('#email').fill(email);
   await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
@@ -211,14 +211,28 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await page.goto('/subscriptions');
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: 'Изменить' }).click();
+    await page.getByRole('menuitem', { name: 'Изменить' }).click();
 
     await expect(page).toHaveURL(new RegExp(`/subscriptions/${sub.id}/edit`));
     await expect(page.locator('#subscription-name')).toHaveValue('Подписка для Редактирования');
     await expect(page.locator('#subscription-price')).toHaveValue(/450(\.00)?/);
   });
 
-  test('ID 10: Просмотр списка после обновления страницы', async ({ page, request }) => {
+  test('ID 10: Большой список без дубликатов и пропусков после перезагрузки', async ({ page, request }) => {
+    const names = Array.from({ length: 31 }, (_, i) => 'Сервис ' + String(i + 1).padStart(2, '0'));
+    for (const name of names) await createSubViaApi(request, authToken, name);
+    await login(page);
+    await page.goto('/subscriptions');
+    // Текущая таблица выводит все записи на одной странице.
+    const rows = page.getByRole('rowheader').getByText(/^Сервис [0-9]+$/);
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await expect(rows).toHaveCount(names.length);
+      expect((await rows.allTextContents()).sort()).toEqual(names);
+    }
+  });
+
+  test('ID 11: Просмотр списка после обновления страницы', async ({ page, request }) => {
     await createSubViaApi(request, authToken, 'Подписка Reload Test', 555);
 
     await login(page);
@@ -230,12 +244,12 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByText('Подписка Reload Test')).toBeVisible();
   });
 
-  test('ID 11: Просмотр подписок без авторизации', async ({ page }) => {
+  test('ID 12: Просмотр подписок без авторизации', async ({ page }) => {
     await page.goto('/subscriptions');
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('ID 12: Просмотр пустого списка подписок', async ({ page, request }) => {
+  test('ID 13: Просмотр пустого списка подписок', async ({ page, request }) => {
     const emptyEmail = `empty_user_${Date.now()}@example.com`;
     const regRes = await request.post(`${API_BASE}/api/auth/register`, {
       data: {
@@ -256,7 +270,7 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByText('Добавьте первую подписку с помощью кнопки выше.')).toBeVisible();
   });
 
-  test('ID 13: Поиск подписки без совпадений', async ({ page, request }) => {
+  test('ID 14: Поиск подписки без совпадений', async ({ page, request }) => {
     await createSubViaApi(request, authToken, 'Существующая подписка', 300);
 
     await login(page);
@@ -269,7 +283,7 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByText('Существующая подписка')).toBeHidden();
   });
 
-  test('ID 14: Фильтрация по категории без совпадений', async ({ page, request }) => {
+  test('ID 15: Фильтрация по категории без совпадений', async ({ page, request }) => {
     await createSubViaApi(request, authToken, 'Только Музыка', 200, 'MONTHLY', futureDate, 5);
 
     await login(page);
@@ -282,7 +296,7 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByText('Только Музыка')).toBeHidden();
   });
 
-  test('ID 15: Фильтрация по периоду без совпадений', async ({ page, request }) => {
+  test('ID 16: Фильтрация по периоду без совпадений', async ({ page, request }) => {
     await createSubViaApi(request, authToken, 'Только Ежемесячная', 250, 'MONTHLY');
 
     await login(page);
@@ -295,7 +309,7 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByText('Только Ежемесячная')).toBeHidden();
   });
 
-  test('ID 16: Ошибка загрузки списка подписок (500)', async ({ page }) => {
+  test('ID 17: Ошибка загрузки списка подписок (500)', async ({ page }) => {
     await login(page);
 
     await page.route('**/api/subscriptions/me', (route) => {
@@ -312,7 +326,7 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByRole('button', { name: 'Повторить загрузку' })).toBeVisible();
   });
 
-  test('ID 17: Недоступность сервера при просмотре подписок', async ({ page }) => {
+  test('ID 18: Недоступность сервера при просмотре подписок', async ({ page }) => {
     await login(page);
 
     await page.route('**/api/subscriptions/me', (route) => route.abort('failed'));
@@ -323,7 +337,7 @@ test.describe('Просмотр подписок (Subscription Listing & Filters
     await expect(page.getByRole('button', { name: 'Повторить загрузку' })).toBeEnabled();
   });
 
-  test('ID 18: Проверка изоляции данных пользователей', async ({ page, request }) => {
+  test('ID 19: Проверка изоляции данных пользователей', async ({ page, request }) => {
     const user2Email = `isolation_user2_${Date.now()}@example.com`;
     const regRes2 = await request.post(`${API_BASE}/api/auth/register`, {
       data: {

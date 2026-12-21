@@ -18,7 +18,7 @@ async function login(page: Page) {
   await page.goto('/login');
   await page.locator('#email').fill(USER.email);
   await page.locator('#password').fill(USER.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
@@ -28,7 +28,7 @@ async function createSubViaApi(
   name: string,
   amount = 400,
   period = 'MONTHLY',
-  nextPaymentDate = '2026-12-01',
+  nextPaymentDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
   categoryId = 1
 ) {
   const res = await request.post(`${API_BASE}/api/subscriptions`, {
@@ -97,7 +97,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
     await expect(page.getByText('Яндекс.Музыка')).toBeVisible();
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('menuitem', { name: 'Удалить' }).click();
 
     const dialog = page.locator('dialog');
     await expect(dialog).toBeVisible();
@@ -118,7 +118,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
     await expect(page.getByText('Кинопоиск')).toBeVisible();
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('menuitem', { name: 'Удалить' }).click();
 
     const dialog = page.locator('dialog');
     await expect(dialog).toBeVisible();
@@ -147,7 +147,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
     await expect(page.getByText('Подписка 2 (Кино)')).toBeVisible();
 
     await page.getByRole('button', { name: `Действия для подписки ${sub1.name}` }).click();
-    await page.getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('menuitem', { name: 'Удалить' }).click();
     await page.locator('dialog').getByRole('button', { name: 'Удалить' }).click();
 
     await expect(page.getByText('Подписка удалена')).toBeVisible();
@@ -167,7 +167,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
     await expect(page.getByText('Статус Подписка')).toBeVisible();
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('menuitem', { name: 'Удалить' }).click();
     await page.locator('dialog').getByRole('button', { name: 'Удалить' }).click();
     await expect(page.getByText('Подписка удалена')).toBeVisible();
 
@@ -185,7 +185,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
     await expect(page.getByText('Безопасная подписка')).toBeVisible();
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('menuitem', { name: 'Удалить' }).click();
 
     const dialog = page.locator('dialog');
     await expect(dialog).toBeVisible();
@@ -241,12 +241,15 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
   });
 
   test('ID 8: Удаление несуществующей подписки', async ({ request }) => {
+    const before = await countSubscriptionsByUserEmail(USER.email);
     const nonExistentId = 99999999;
     const response = await request.delete(`${API_BASE}/api/subscriptions/${nonExistentId}`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
 
     expect(response.status()).toBe(404);
+    expect((await response.json()).message).toBe('Subscription not found');
+    expect(await countSubscriptionsByUserEmail(USER.email)).toBe(before);
   });
 
   test('ID 9: Повторное удаление подписки', async ({ request }) => {
@@ -286,7 +289,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
     });
 
     await page.getByRole('button', { name: `Действия для подписки ${sub.name}` }).click();
-    await page.getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('menuitem', { name: 'Удалить' }).click();
 
     const dialog = page.locator('dialog');
     await expect(dialog).toBeVisible();
@@ -302,32 +305,40 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
   });
 
   test('ID 11: Отправка запроса без ID подписки', async ({ request }) => {
+    const existing = await createSubViaApi(request, authToken, 'Проверка удаления без ID');
+    const original = await getSubscriptionById(existing.id);
     const countBefore = await countSubscriptionsByUserEmail(USER.email);
 
     const response = await request.delete(`${API_BASE}/api/subscriptions`, {
       headers: { Authorization: `Bearer ${authToken}` },
     });
 
+    // 08.08 №11 проверяет отказ операции и сохранность данных. Ошибку API отмечаем отдельно.
+    if (response.status() === 500) {
+      test.info().annotations.push({ type: 'Дефект API', description: 'DELETE без ID возвращает HTTP 500 вместо 4xx' });
+    }
     expect([400, 404, 405, 500]).toContain(response.status());
+    expect(await getSubscriptionById(existing.id)).toEqual(original);
 
     const countAfter = await countSubscriptionsByUserEmail(USER.email);
     expect(countAfter).toBe(countBefore);
   });
 
-  test('ID 12: Удаление подписки с истёкшим сроком действия', async ({ request }) => {
-    const expiredSub = await createSubscriptionInDb({
+  test('ID 12: Удаление подписки со статусом «Не оплачена»', async ({ request }) => {
+    const unpaidSub = await createSubscriptionInDb({
       userId: testUserId,
-      name: 'Истёкшая подписка',
+      name: 'Неоплаченная подписка',
       amount: 150,
       currency: 'RUB',
       period: 'MONTHLY',
-      status: 'EXPIRED',
+      status: 'UNPAID',
       nextPaymentDate: '2026-01-01',
     });
-    expect(expiredSub).not.toBeNull();
+    expect(unpaidSub).not.toBeNull();
+    expect(unpaidSub.status).toBe('UNPAID');
 
     const response = await request.delete(
-      `${API_BASE}/api/subscriptions/${expiredSub.subscription_id}`,
+      `${API_BASE}/api/subscriptions/${unpaidSub.subscription_id}`,
       {
         headers: { Authorization: `Bearer ${authToken}` },
       }
@@ -335,7 +346,7 @@ test.describe('Удаление подписки (Subscription Deletion E2E)', (
 
     expect(response.status()).toBe(204);
 
-    const subInDb = await getSubscriptionById(expiredSub.subscription_id);
+    const subInDb = await getSubscriptionById(unpaidSub.subscription_id);
     expect(subInDb).toBeNull();
   });
 });

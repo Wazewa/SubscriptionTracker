@@ -20,7 +20,7 @@ async function login(page: Page) {
   await page.goto('/login');
   await page.locator('#email').fill(USER.email);
   await page.locator('#password').fill(USER.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
@@ -97,7 +97,9 @@ test.describe('Добавление подписки (Subscription Creation E2E)
     await page.getByRole('button', { name: 'Сохранить' }).click();
 
     await expect(page).toHaveURL(/\/subscriptions$/);
-    await expect(page.getByText('Кинопоиск')).toBeVisible();
+    const row = page.getByRole('row').filter({ hasText: 'Кинопоиск' });
+    await expect(row).toContainText('Ежегодно');
+    await expect(row).toContainText(/299,00\s*₽ за период/);
   });
 
   test('ID 3: Добавление подписки с минимальной допустимой стоимостью (0,01)', async ({ page }) => {
@@ -145,7 +147,7 @@ test.describe('Добавление подписки (Subscription Creation E2E)
     await page.getByRole('button', { name: 'Сохранить' }).click();
 
     await expect(page).toHaveURL(/\/subscriptions$/);
-    await expect(page.getByText('Онлайн-курс')).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'Онлайн-курс' })).toContainText('Образование');
   });
 
   test('ID 6: Добавление подписки с главной панели (Дашборд)', async ({ page }) => {
@@ -175,6 +177,7 @@ test.describe('Добавление подписки (Subscription Creation E2E)
     await page.locator('#subscription-price').fill('999');
 
     await page.getByRole('button', { name: 'Отменить' }).click();
+    await page.getByRole('dialog', { name: 'Вы уверены, что хотите уйти?' }).getByRole('button', { name: 'Уйти' }).click();
 
     await expect(page).toHaveURL(/\/subscriptions$/);
     await expect(page.getByText('Отменяемая подписка')).not.toBeVisible();
